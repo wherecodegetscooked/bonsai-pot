@@ -30,26 +30,146 @@ function lattice(span, opening, bar) {
   return strips;
 }
 
-function axis(span, config, round) {
-  const values = [-1];
-  const openings = [];
-  let start = 0;
-  for (const strip of lattice(span, config.cell, config.bar)) {
-    const ends = [strip.end];
-    const middle = span / 2;
-    if (round && middle - start > 0.0001 && strip.end - middle > 0.0001) ends.unshift(middle);
-    for (const end of ends) {
-      // Refine curved edges without changing the solid/open pattern.
-      const pieces = round ? Math.ceil((end - start) / span * 24) : 1;
-      for (let part = 1; part <= pieces; part++) {
-        const position = part === pieces ? end : start + (end - start) * part / pieces;
-        values.push(2 * position / span - 1);
-        openings.push(strip.open);
-      }
-      start = end;
+function axis(span, { cell, bar }) {
+  const strips = lattice(span, cell, bar);
+  return {
+    values: [-1, ...strips.map(({ end }) => 2 * end / span - 1)],
+    openings: strips.map(({ open }) => open),
+  };
+}
+
+// Lay the floor out on a Cartesian grid. Only include holes that fit entirely
+// inside the round wall, with a solid border for the floor-to-wall joint.
+function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
+  const radius = diameter / 2 - wall;
+  const mid = radius + wall / 2;
+  const holeAngle = 2 * Math.asin(Math.min(1, cell / (2 * mid)));
+  const barAngle = bar / mid;
+  const perQuarter = Math.max(1, Math.floor((Math.PI / 2) / (holeAngle + barAngle)));
+  const pitch = Math.PI / (2 * perQuarter);
+  if (holeAngle >= pitch) throw new Error('Reduce the cell size or increase the diameter so wall openings fit.');
+  const gap = pitch - holeAngle;
+  const ring = [];
+
+  function addArc(from, to, open) {
+    const steps = open ? 1 : Math.ceil((to - from) / (Math.PI / 48));
+    for (let i = 0; i < steps; i++) {
+      const angle = from + (to - from) * i / steps;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      ring.push({ x: Math.abs(x) < 1e-9 ? 0 : x, y: Math.abs(y) < 1e-9 ? 0 : y, open });
     }
   }
-  return { values, openings };
+
+  // A single chord per opening gives it four straight edges. Refine the
+  // material between openings and include all four cardinal points.
+  for (let i = 0; i < 4 * perQuarter; i++) {
+    const from = i * pitch;
+    const middle = from + pitch / 2;
+    addArc(from, from + gap / 2, false);
+    addArc(from + gap / 2, middle + holeAngle / 2, true);
+    addArc(middle + holeAngle / 2, from + pitch, false);
+  }
+
+  const insetRadius = radius * Math.cos(Math.max(holeAngle, Math.PI / 48) / 2) - bar / 2;
+  const openings = [];
+  for (let offset = 0; offset + cell / 2 < insetRadius; offset += cell + bar) {
+    openings.push([offset - cell / 2, offset + cell / 2]);
+    if (offset) openings.unshift([-offset - cell / 2, -offset + cell / 2]);
+  }
+
+  const rows = openings.map(([bottom, top]) => {
+    const y = Math.max(Math.abs(bottom), Math.abs(top));
+    const holes = openings.filter(([left, right]) => Math.hypot(Math.max(Math.abs(left), Math.abs(right)), y) < insetRadius);
+    return { bottom, top, holes };
+  }).filter(row => row.holes.length);
+  if (!rows.length) throw new Error('Reduce the cell size or increase the diameter so a rectangular drainage opening fits in the base.');
+
+  const cuts = rows.flatMap(({ bottom, top }) => [bottom, top]);
+  // A cut very close to a ring vertex is the same seam at STL precision.
+  for (const vertex of ring) {
+    const cut = cuts.find(y => Math.abs(vertex.y - y) < 0.00005);
+    if (cut !== undefined) vertex.y = cut;
+  }
+
+  const boundary = ring.flatMap((start, i) => {
+    const end = ring[(i + 1) % ring.length];
+    const ascending = end.y > start.y;
+    const between = cuts.filter(y => y > Math.min(start.y, end.y) && y < Math.max(start.y, end.y));
+    if (!ascending) between.reverse();
+    return [start, ...between.map(y => ({
+      x: start.x + (end.x - start.x) * (y - start.y) / (end.y - start.y),
+      y,
+      open: start.open,
+    }))];
+  });
+
+  function atHeight(x, y, z) {
+    return [Math.fround(x), Math.fround(y), Math.fround(z)];
+  }
+
+  function plate(polygon) {
+    const center = polygon.reduce(([x, y], p) => [x + p.x / polygon.length, y + p.y / polygon.length], [0, 0]);
+    const bottom = atHeight(...center, 0);
+    const top = atHeight(...center, base);
+    polygon.forEach((a, index) => {
+      const b = polygon[(index + 1) % polygon.length];
+      if (a.x === b.x && a.y === b.y) return;
+      triangle(bottom, atHeight(b.x, b.y, 0), atHeight(a.x, a.y, 0));
+      triangle(top, atHeight(a.x, a.y, base), atHeight(b.x, b.y, base));
+    });
+  }
+
+  const left = boundary.filter(p => p.x <= 0).sort((a, b) => a.y - b.y);
+  const right = boundary.filter(p => p.x >= 0).sort((a, b) => a.y - b.y);
+  const levels = [-radius, ...cuts, radius];
+
+  // Split the plate into horizontal slabs and cut each hole out as one
+  // rectangle. Neighbouring slabs use the same vertices along their seam.
+  for (let i = 0; i + 1 < levels.length; i++) {
+    const bottom = levels[i];
+    const top = levels[i + 1];
+    const leftSide = left.filter(p => p.y >= bottom && p.y <= top);
+    const rightSide = right.filter(p => p.y >= bottom && p.y <= top);
+    const row = rows[Math.floor(i / 2)];
+    const holes = i % 2 === 1 ? row.holes : [];
+    const bottomCuts = (i % 2 === 1 ? holes : rows[i / 2 - 1]?.holes ?? []).flat();
+    const topCuts = (i % 2 === 1 ? holes : row?.holes ?? []).flat();
+
+    for (let section = 0; section <= holes.length; section++) {
+      const start = holes[section - 1]?.[1];
+      const end = holes[section]?.[0];
+      const startBottom = start ?? leftSide[0].x;
+      const startTop = start ?? leftSide.at(-1).x;
+      const endBottom = end ?? rightSide[0].x;
+      const endTop = end ?? rightSide.at(-1).x;
+      const bottomXs = [startBottom, ...bottomCuts.filter(x => x > startBottom && x < endBottom), endBottom];
+      const topXs = [endTop, ...topCuts.filter(x => x > startTop && x < endTop).reverse(), startTop];
+      plate([
+        ...bottomXs.map(x => ({ x, y: bottom })),
+        ...(end === undefined ? rightSide.slice(1, -1) : []),
+        ...topXs.map(x => ({ x, y: top })),
+        ...(start === undefined ? leftSide.slice(1, -1).reverse() : []),
+      ]);
+    }
+
+    for (const [a, b] of holes) {
+      const corners = [[a, bottom], [a, top], [b, top], [b, bottom]];
+      corners.forEach(([x, y], index) => {
+        const [nextX, nextY] = corners[(index + 1) % corners.length];
+        quad(atHeight(x, y, 0), atHeight(nextX, nextY, 0), atHeight(nextX, nextY, base), atHeight(x, y, base));
+      });
+    }
+  }
+
+  return boundary.map(({ x, y, open }, i) => {
+    const next = boundary[(i + 1) % boundary.length];
+    return [[x, y], [next.x, next.y], open];
+  });
+}
+
+function checkDensity(cells) {
+  if (cells > 90000) throw new Error('This mesh is too dense. Increase the cell size or mesh width, or reduce the dimensions.');
 }
 
 function normal(a, b, c) {
@@ -87,25 +207,15 @@ export function potMesh(config) {
 
   const innerX = width - 2 * wall;
   const innerY = length - 2 * wall;
-  // Approximate round wall spacing using the mid-wall arc length per quadrant.
-  const x = axis(round ? Math.PI * (width - wall) / 4 : innerX, sizes, round);
-  const y = axis(round ? Math.PI * (length - wall) / 4 : innerY, sizes, round);
-  if (!x.openings.includes(true) || !y.openings.includes(true)) {
-    throw new Error('Reduce the cell size or increase the footprint so a drainage opening fits in the base.');
-  }
   const rows = lattice(upper - lower, cell, bar);
-  const nx = x.openings.length;
-  const ny = y.openings.length;
-  if (nx * ny + (nx + ny) * 2 * rows.length > 90000) {
-    throw new Error('This mesh is too dense. Increase the cell size or mesh width, or reduce the dimensions.');
+
+  function rectangularPoint([u, v], z, offset = 0) {
+    return [Math.fround(u * (innerX / 2 + offset)), Math.fround(v * (innerY / 2 + offset)), Math.fround(z)];
   }
 
-  function point(i, j, z, offset = 0) {
-    const u = x.values[i];
-    const v = y.values[j];
-    const px = round ? u * Math.sqrt(1 - v * v / 2) : u;
-    const py = round ? v * Math.sqrt(1 - u * u / 2) : v;
-    return [Math.fround(px * (innerX / 2 + offset)), Math.fround(py * (innerY / 2 + offset)), Math.fround(z)];
+  function roundPoint([x, y], z, offset = 0) {
+    const scale = 1 + offset / (innerX / 2);
+    return [Math.fround(x * scale), Math.fround(y * scale), Math.fround(z)];
   }
 
   const data = [];
@@ -119,31 +229,47 @@ export function potMesh(config) {
     triangle(a, c, d);
   }
 
-  // Expose the top and bottom of the perforated floor, plus the side of every
-  // drainage opening. Its outer boundary meets the wall at shared vertices.
-  const floorHole = (i, j) => x.openings[i] && y.openings[j];
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < ny; j++) {
-      if (floorHole(i, j)) continue;
-      const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-      const bottom = corners.map(([u, v]) => point(u, v, 0));
-      const top = corners.map(([u, v]) => point(u, v, base));
-      quad(bottom[3], bottom[2], bottom[1], bottom[0]);
-      quad(...top);
-      const holes = [floorHole(i, j - 1), floorHole(i + 1, j), floorHole(i, j + 1), floorHole(i - 1, j)];
-      holes.forEach((isHole, side) => {
-        if (!isHole) return;
-        const next = (side + 1) % 4;
-        quad(bottom[side], bottom[next], top[next], top[side]);
-      });
+  function rectangularFloor() {
+    const x = axis(innerX, sizes);
+    const y = axis(innerY, sizes);
+    if (!x.openings.includes(true) || !y.openings.includes(true)) {
+      throw new Error('Reduce the cell size or increase the footprint so a drainage opening fits in the base.');
     }
+    const nx = x.openings.length;
+    const ny = y.openings.length;
+    checkDensity(nx * ny + (nx + ny) * 2 * rows.length);
+    // Expose the top and bottom of the perforated floor, plus the side of every
+    // drainage opening. Its outer boundary meets the wall at shared vertices.
+    const floorHole = (i, j) => x.openings[i] && y.openings[j];
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) {
+        if (floorHole(i, j)) continue;
+        const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        const bottom = corners.map(([u, v]) => rectangularPoint([x.values[u], y.values[v]], 0));
+        const top = corners.map(([u, v]) => rectangularPoint([x.values[u], y.values[v]], base));
+        quad(bottom[3], bottom[2], bottom[1], bottom[0]);
+        quad(...top);
+        const holes = [floorHole(i, j - 1), floorHole(i + 1, j), floorHole(i, j + 1), floorHole(i - 1, j)];
+        holes.forEach((isHole, side) => {
+          if (!isHole) return;
+          const next = (side + 1) % 4;
+          quad(bottom[side], bottom[next], top[next], top[side]);
+        });
+      }
+    }
+
+    const edges = [];
+    for (let i = 0; i < nx; i++) edges.push([[i, 0], [i + 1, 0], x.openings[i]]);
+    for (let j = 0; j < ny; j++) edges.push([[nx, j], [nx, j + 1], y.openings[j]]);
+    for (let i = nx - 1; i >= 0; i--) edges.push([[i + 1, ny], [i, ny], x.openings[i]]);
+    for (let j = ny - 1; j >= 0; j--) edges.push([[0, j + 1], [0, j], y.openings[j]]);
+
+    return edges.map(([[a, b], [c, d], open]) => [[x.values[a], y.values[b]], [x.values[c], y.values[d]], open]);
   }
 
-  const edges = [];
-  for (let i = 0; i < nx; i++) edges.push([[i, 0], [i + 1, 0], x.openings[i]]);
-  for (let j = 0; j < ny; j++) edges.push([[nx, j], [nx, j + 1], y.openings[j]]);
-  for (let i = nx - 1; i >= 0; i--) edges.push([[i + 1, ny], [i, ny], x.openings[i]]);
-  for (let j = ny - 1; j >= 0; j--) edges.push([[0, j + 1], [0, j], y.openings[j]]);
+  const edges = round ? roundFloor(sizes, triangle, quad) : rectangularFloor();
+  checkDensity(data.length / 72 + edges.length * rows.length);
+  const point = round ? roundPoint : rectangularPoint;
 
   const levels = [0, base];
   if (lower > base) levels.push(lower);
@@ -167,8 +293,8 @@ export function potMesh(config) {
         const previous = (edge + edges.length - 1) % edges.length;
         const next = (edge + 1) % edges.length;
         const corners = [[a, layer], [a, layer + 1], [b, layer + 1], [b, layer]];
-        const bottom = corners.map(([[i, j], k]) => point(i, j, levels[band], offsets[k]));
-        const top = corners.map(([[i, j], k]) => point(i, j, levels[band + 1], offsets[k]));
+        const bottom = corners.map(([position, k]) => point(position, levels[band], offsets[k]));
+        const top = corners.map(([position, k]) => point(position, levels[band + 1], offsets[k]));
         if (!solid(layer, band - 1, edge)) quad(bottom[3], bottom[2], bottom[1], bottom[0]);
         if (!solid(layer, band + 1, edge)) quad(...top);
         if (!solid(layer, band, previous)) quad(bottom[0], bottom[1], top[1], top[0]);
