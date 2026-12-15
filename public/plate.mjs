@@ -11,11 +11,12 @@ function splitEdge(a, b, points) {
   const dy = b[1] - a[1];
   const lengthSquared = dx * dx + dy * dy;
   const onEdge = [];
+  const collinearTolerance = Math.min(1e-8, Math.sqrt(lengthSquared) * 1e-7);
   for (const p of points) {
     if (p === a || p === b) continue;
     const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSquared;
     if (t <= 0 || t >= 1) continue;
-    if (Math.abs(cross(a, b, p)) > 1e-8) continue;
+    if (Math.abs(cross(a, b, p)) > collinearTolerance) continue;
     onEdge.push({ t, p });
   }
   onEdge.sort((a, b) => a.t - b.t);

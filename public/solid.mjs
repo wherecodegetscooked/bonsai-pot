@@ -41,27 +41,35 @@ const directions = Array.from({ length: segmentCount }, (_, index) => {
   return [Math.cos(angle), Math.sin(angle)].map(value => Math.abs(value) < 1e-10 ? 0 : value);
 });
 
-function ring(round, halfX, halfY, corner, z) {
-  return directions.map(([u, v]) => {
-    if (round) return [Math.fround(halfX * u), Math.fround(halfY * v), Math.fround(z)];
+function ring(round, halfX, halfY, corner, z, cornerSegments) {
+  const height = Math.fround(z);
+  if (round) {
+    return directions.map(([u, v]) => [Math.fround(halfX * u), Math.fround(halfY * v), height]);
+  }
 
-    const divisor = Math.max(Math.abs(u), Math.abs(v));
-    let x = halfX * u / divisor;
-    let y = halfY * v / divisor;
-    if (corner > 0 && Math.abs(x) > halfX - corner && Math.abs(y) > halfY - corner) {
-      // Intersect the ray with the rounded corner's circular arc.
-      const cx = halfX - corner;
-      const cy = halfY - corner;
-      const length = Math.hypot(halfX * u, halfY * v);
-      const dx = Math.abs(halfX * u) / length;
-      const dy = Math.abs(halfY * v) / length;
-      const projected = dx * cx + dy * cy;
-      const distance = projected + Math.sqrt(Math.max(0, projected ** 2 - cx ** 2 - cy ** 2 + corner ** 2));
-      x = Math.sign(u) * dx * distance;
-      y = Math.sign(v) * dy * distance;
+  // Sample each corner directly over its quarter circle. Rays cast from
+  // the center undersample small corners and make long trays look faceted.
+  const points = [];
+  const centers = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  centers.forEach(([signX, signY], quadrant) => {
+    const cx = signX * (halfX - corner);
+    const cy = signY * (halfY - corner);
+    for (let step = 0; step <= cornerSegments; step++) {
+      const angle = (quadrant + step / cornerSegments) * Math.PI / 2;
+      const x = cx + corner * Math.cos(angle);
+      const y = cy + corner * Math.sin(angle);
+      points.push([Math.fround(x), Math.fround(y), height]);
     }
-    return [Math.fround(x), Math.fround(y), Math.fround(z)];
   });
+  return points;
+}
+
+function samePoint(a, b) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function distinctOutline(points) {
+  return points.filter((point, index) => !samePoint(point, points[(index + points.length - 1) % points.length]));
 }
 
 function circle(x, y, radius, segments = 24) {
@@ -124,23 +132,37 @@ export function solidMesh(type, config) {
   if (bottomHalf - wall < 1) throw new Error('Increase the footprint or reduce wall thickness or flare.');
   if (!Number.isInteger(spacers)) throw new Error('Spacer count must be a whole number.');
 
+  const largestCorner = corner + lip;
+  // Use an even segment count so each arc has an exact midpoint.
+  const halfStep = Math.acos(1 - 0.015 / Math.max(0.015, largestCorner));
+  const accurateSegments = 2 * Math.ceil(Math.PI / (8 * halfStep));
+  const minimumSegments = largestCorner < 0.25 ? 8 : 32;
+  const cornerSegments = !round && largestCorner > 0 ? Math.max(minimumSegments, accurateSegments) : 1;
+
   function profile(z, inset = 0, extension = 0) {
     const t = Math.min(1, z / bodyTop);
     const offset = -taper * (1 - t - curve / 100 * t * (1 - t)) - inset + extension;
     const a = width / 2 + offset;
     const b = length / 2 + offset;
     const radius = Math.max(0, Math.min(corner - inset + extension, a - 0.01, b - 0.01));
-    return ring(round, a, b, radius, z);
+    return ring(round, a, b, radius, z, cornerSegments);
   }
 
-  const { data, triangle, quad } = meshBuilder();
+  const { data, triangle } = meshBuilder();
   function at([x, y], z) { return [x, y, Math.fround(z)]; }
+
+  function surfaceQuad(a, b, c, d) {
+    // A profile can end at a sharp inner corner while the outer profile
+    // still has a radius. Collapse each zero-length edge without holes.
+    if (!samePoint(a, b) && !samePoint(b, c) && !samePoint(a, c)) triangle(a, b, c);
+    if (!samePoint(a, c) && !samePoint(c, d) && !samePoint(a, d)) triangle(a, c, d);
+  }
 
   function wallStrip(lower, upper, outside) {
     lower.forEach((a, i) => {
       const next = (i + 1) % lower.length;
-      if (outside) quad(a, lower[next], upper[next], upper[i]);
-      else quad(lower[next], a, upper[i], upper[next]);
+      if (outside) surfaceQuad(a, lower[next], upper[next], upper[i]);
+      else surfaceQuad(lower[next], a, upper[i], upper[next]);
     });
   }
 
@@ -169,7 +191,8 @@ export function solidMesh(type, config) {
     const wireRadius = wireDiameter / 2;
     const inset = wall + wireMargin + wireRadius;
     if (inset >= bottomHalf) throw new Error('Reduce the wire hole margin or increase the footprint.');
-    const diagonal = profile(0, inset)[segmentCount / 8];
+    const diagonalIndex = round ? segmentCount / 8 : Math.floor(cornerSegments / 2);
+    const diagonal = profile(0, inset)[diagonalIndex];
     const [x, y] = diagonal;
     if (Math.min(x, y) < wireRadius + 0.25 || Math.hypot(x, y) < drain / 2 + wireRadius + 0.5) {
       throw new Error('Give the wire holes more room by reducing their margin, diameter or the drain diameter.');
@@ -192,8 +215,8 @@ export function solidMesh(type, config) {
     }
   }
 
-  triangulatePlate(outerBottom, floorHoles, 0, false, triangle);
-  triangulatePlate(innerBottom, [...floorHoles, ...supports], base, true, triangle);
+  triangulatePlate(distinctOutline(outerBottom), floorHoles, 0, false, triangle);
+  triangulatePlate(distinctOutline(innerBottom), [...floorHoles, ...supports], base, true, triangle);
   for (const hole of floorHoles) wallStrip(hole.map(p => at(p, 0)), hole.map(p => at(p, base)), false);
   for (const support of supports) {
     const top = base + spacerHeight;
@@ -218,9 +241,9 @@ export function solidMesh(type, config) {
     inside = innerNext;
   }
 
-  for (let i = 0; i < segmentCount; i++) {
-    const next = (i + 1) % segmentCount;
-    quad(inside[i], outside[i], outside[next], inside[next]);
+  for (let i = 0; i < inside.length; i++) {
+    const next = (i + 1) % inside.length;
+    surfaceQuad(inside[i], outside[i], outside[next], inside[next]);
   }
 
   return {
