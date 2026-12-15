@@ -41,88 +41,111 @@ function axis(span, { cell, bar, wall }) {
   };
 }
 
-// Fit a smaller rectangle inside a grid cell by moving its outer edges
-// towards the center. Centerline cells stay symmetric about their axis.
-function fitRoundCell(x, y, radius, minimum) {
-  const xMin = x.near + (x.center ? minimum / 2 : minimum);
-  const yMin = y.near + (y.center ? minimum / 2 : minimum);
-  const available = coordinate => Math.sqrt(Math.max(0, radius * radius - coordinate * coordinate));
-  const xLimit = Math.min(x.far, available(yMin));
-  if (xLimit < xMin) return null;
-
-  function interval(axis, limit) {
-    const far = limit >= axis.far ? axis.far : Math.floor(limit * 100 + 1e-8) / 100;
-    if (axis.center) return [-far, far];
-    return axis.sign < 0 ? [-far, -axis.near] : [axis.near, far];
-  }
-
-  if (Math.hypot(x.far, y.far) <= radius) return [...interval(x, x.far), ...interval(y, y.far)];
-
-  // Compare possible rectangular cuts to keep as much drainage area as possible.
-  let best = null;
-  let bestArea = 0;
-  for (let step = 0; step <= 16; step++) {
-    const xCandidate = xMin + (xLimit - xMin) * step / 16;
-    const [left, right] = interval(x, xCandidate);
-    const [bottom, top] = interval(y, available(Math.max(Math.abs(left), Math.abs(right))));
-    const width = right - left;
-    const height = top - bottom;
-    const area = width * height;
-    if (width + 1e-8 < minimum || height + 1e-8 < minimum || area <= bestArea) continue;
-    best = [left, right, bottom, top];
-    bestArea = area;
-  }
-  return best;
+// Clip a convex polygon to one side of an axis-aligned grid line.
+function clipToLine(polygon, axis, limit, direction) {
+  return polygon.flatMap((a, i) => {
+    const b = polygon[(i + 1) % polygon.length];
+    const aInside = direction * (a[axis] - limit) >= 0;
+    const bInside = direction * (b[axis] - limit) >= 0;
+    if (aInside === bInside) return aInside ? [a] : [];
+    const ratio = (limit - a[axis]) / (b[axis] - a[axis]);
+    const hit = [];
+    hit[axis] = limit;
+    hit[1 - axis] = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * ratio;
+    return aInside ? [a, hit] : [hit];
+  });
 }
 
 function roundOpenings(radius, cell, bar) {
-  const axes = [{ center: true, near: 0, far: cell / 2 }];
+  const outline = Array.from({ length: 96 }, (_, index) => {
+    const angle = index * Math.PI / 48;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
+  const intervals = [];
   const pitch = Math.round((cell + bar) * 100);
   const half = Math.round(cell * 100);
-  for (let index = 1; (2 * index * pitch - half) / 200 < radius; index++) {
+  for (let index = 0; (2 * index * pitch - half) / 200 < radius; index++) {
     const near = (2 * index * pitch - half) / 200;
     const far = (2 * index * pitch + half) / 200;
-    axes.push({ sign: 1, near, far });
-    axes.unshift({ sign: -1, near, far });
+    intervals.push([near, far]);
+    if (index) intervals.unshift([-far, -near]);
   }
 
-  const minimum = Math.max(0.8, cell / 4);
   const openings = [];
-  for (const y of axes) {
-    for (const x of axes) {
-      const hole = fitRoundCell(x, y, radius, minimum);
-      if (!hole) continue;
-      const [left, right, bottom, top] = hole;
-      openings.push({ left, right, bottom, top });
+  for (const [bottom, top] of intervals) {
+    const band = clipToLine(clipToLine(outline, 1, bottom, 1), 1, top, -1);
+    for (const [left, right] of intervals) {
+      const cut = clipToLine(clipToLine(band, 0, left, 1), 0, right, -1);
+      // Snap the independently clipped cells to a common precision so the
+      // floor faces and hole walls meet exactly in the exported mesh.
+      const polygon = cut.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])
+        .filter(([x, y], index, points) => index === 0 || x !== points[index - 1][0] || y !== points[index - 1][1]);
+      const minX = Math.min(...polygon.map(([x]) => x));
+      const maxX = Math.max(...polygon.map(([x]) => x));
+      const minY = Math.min(...polygon.map(([, y]) => y));
+      const maxY = Math.max(...polygon.map(([, y]) => y));
+      // Suppress slivers where a grid cell barely touches the circle.
+      if (polygon.length < 3 || maxX - minX < 0.4 || maxY - minY < 0.4) continue;
+      openings.push({ polygon, bottom: minY, top: maxY });
     }
   }
   return openings;
 }
 
+function horizontalRange(polygon, y) {
+  const xs = [];
+  polygon.forEach(([ax, ay], index) => {
+    const [bx, by] = polygon[(index + 1) % polygon.length];
+    if (y === ay) xs.push(ax);
+    if ((ay < y && y < by) || (by < y && y < ay)) {
+      xs.push(ax + (bx - ax) * ((y - ay) / (by - ay)));
+    }
+  });
+  return { left: Math.fround(Math.min(...xs)), right: Math.fround(Math.max(...xs)) };
+}
+
 function floorSlabs(openings, radius) {
-  const changes = new Map([[-radius, { start: [], end: [] }], [radius, { start: [], end: [] }]]);
+  const start = new Map();
+  const end = new Map();
+  const heights = new Set([-radius, radius]);
   for (const hole of openings) {
-    for (const [height, event] of [[hole.bottom, 'start'], [hole.top, 'end']]) {
-      if (!changes.has(height)) changes.set(height, { start: [], end: [] });
-      changes.get(height)[event].push(hole);
+    for (const [, y] of hole.polygon) heights.add(y);
+    for (const [height, events] of [[hole.bottom, start], [hole.top, end]]) {
+      if (!events.has(height)) events.set(height, []);
+      events.get(height).push(hole);
     }
   }
 
-  const levels = [...changes.keys()].sort((a, b) => a - b);
+  const levels = [...heights].sort((a, b) => a - b);
   const active = new Set();
+  function seam(holes, omitted, y) {
+    const values = [...holes, ...omitted].flatMap(hole => {
+      const { left, right } = horizontalRange(hole.polygon, y);
+      return [left, right];
+    });
+    return [...new Set(values)].sort((a, b) => a - b);
+  }
+
   return levels.slice(0, -1).map((bottom, index) => {
     const top = levels[index + 1];
-    const here = changes.get(bottom);
-    const next = changes.get(top);
-    for (const hole of here.end) active.delete(hole);
-    for (const hole of here.start) active.add(hole);
-    const holes = [...active].sort((a, b) => a.left - b.left);
-    const ends = list => [...new Set(list.flatMap(({ left, right }) => [left, right]))].sort((a, b) => a - b);
-    return { bottom, top, holes, bottomCuts: ends([...holes, ...here.end]), topCuts: ends([...holes, ...next.start]) };
+    const ended = end.get(bottom) ?? [];
+    for (const hole of ended) active.delete(hole);
+    for (const hole of start.get(bottom) ?? []) active.add(hole);
+    const holes = [...active].map(hole => ({
+      low: horizontalRange(hole.polygon, bottom),
+      high: horizontalRange(hole.polygon, top),
+      starts: hole.bottom === bottom,
+      ends: hole.top === top,
+    })).sort((a, b) => a.low.left - b.low.left);
+    return {
+      bottom, top, holes,
+      bottomCuts: seam(active, ended, bottom),
+      topCuts: seam(active, start.get(top) ?? [], top),
+    };
   });
 }
 
-// Keep full drainage openings in the center and narrower ones along the curve.
+// Clip one regular drainage grid to the inside edge of the solid floor border.
 function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
   const radius = diameter / 2 - wall;
   const mid = radius + wall / 2;
@@ -202,12 +225,12 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
     const rightSide = right.filter(p => p.y >= bottom && p.y <= top);
 
     for (let section = 0; section <= holes.length; section++) {
-      const start = holes[section - 1]?.right;
-      const end = holes[section]?.left;
-      const startBottom = start ?? leftSide[0].x;
-      const startTop = start ?? leftSide.at(-1).x;
-      const endBottom = end ?? rightSide[0].x;
-      const endTop = end ?? rightSide.at(-1).x;
+      const start = holes[section - 1];
+      const end = holes[section];
+      const startBottom = start?.low.right ?? leftSide[0].x;
+      const startTop = start?.high.right ?? leftSide.at(-1).x;
+      const endBottom = end?.low.left ?? rightSide[0].x;
+      const endTop = end?.high.left ?? rightSide.at(-1).x;
       const bottomXs = [startBottom, ...bottomCuts.filter(x => x > startBottom && x < endBottom), endBottom];
       const topXs = [endTop, ...topCuts.filter(x => x > startTop && x < endTop).reverse(), startTop];
       plate([
@@ -219,14 +242,15 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
     }
 
     function holeWall(x, y, nextX, nextY) {
+      if (x === nextX && y === nextY) return;
       quad(atHeight(x, y, 0), atHeight(nextX, nextY, 0), atHeight(nextX, nextY, base), atHeight(x, y, base));
     }
 
     for (const hole of holes) {
-      holeWall(hole.left, bottom, hole.left, top);
-      holeWall(hole.right, top, hole.right, bottom);
-      if (hole.bottom === bottom) holeWall(hole.right, bottom, hole.left, bottom);
-      if (hole.top === top) holeWall(hole.left, top, hole.right, top);
+      holeWall(hole.low.left, bottom, hole.high.left, top);
+      holeWall(hole.high.right, top, hole.low.right, bottom);
+      if (hole.starts) holeWall(hole.low.right, bottom, hole.low.left, bottom);
+      if (hole.ends) holeWall(hole.high.left, top, hole.high.right, top);
     }
   }
 
