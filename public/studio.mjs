@@ -1,5 +1,5 @@
 import { binaryStl, defaults, potMesh, settings } from './pot.mjs';
-import { solidDefaults, solidMesh, solidSettings } from './solid.mjs';
+import { solidDefaults, solidMesh, solidSettings, traySpacerPositions } from './solid.mjs';
 import { createPreview } from './preview.mjs';
 
 const menu = document.querySelector('#menu');
@@ -7,6 +7,8 @@ const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
 const form = document.querySelector('#settings');
 const parameters = document.querySelector('#parameter-groups');
+const spacerFieldset = document.querySelector('#spacer-positions');
+const spacerInputs = document.querySelector('#spacer-inputs');
 const finish = document.querySelector('#finish');
 const finishOptions = document.querySelector('#finish-options');
 const download = document.querySelector('#download');
@@ -26,14 +28,18 @@ const editors = {
   tray: {
     title: 'Solid tray', name: 'solid-tray',
     defaults: solidDefaults.tray, settings: solidSettings.tray, build: config => solidMesh('tray', config),
-    groups: { Dimensions: dimensionKeys, Thickness: ['wall', 'base'] },
+    groups: {
+      Dimensions: [...dimensionKeys, 'corner'], Thickness: ['wall', 'base'],
+      Spacers: ['spacers', 'spacerHeight', 'spacerDiameter'],
+    },
   },
   ceramic: {
     title: 'Ceramic-style pot', name: 'ceramic-style-pot',
     defaults: solidDefaults.ceramic, settings: solidSettings.ceramic, build: config => solidMesh('ceramic', config),
     groups: {
       Dimensions: dimensionKeys, Walls: ['wall', 'base', 'taper', 'curve', 'corner'],
-      Rim: ['rim', 'lip'], Base: ['feet', 'drain'],
+      Rim: ['rim', 'lip'], Drainage: ['drain', 'drainCell', 'drainBar'],
+      'Wire holes': ['wireDiameter', 'wireMargin'],
     },
   },
 };
@@ -51,6 +57,7 @@ let config;
 let mesh;
 let preview;
 let frame;
+let positionInputs = [];
 
 try {
   preview = createPreview(document.querySelector('#viewport'), view => {
@@ -67,6 +74,11 @@ function refresh() {
     const control = controls.get(key);
     if (control) control.row.hidden = round ? key !== 'diameter' : key === 'diameter';
   }
+
+  if (mode === 'ceramic') {
+    for (const key of ['drainCell', 'drainBar']) controls.get(key).row.hidden = config.drain === 0;
+  }
+  if (mode === 'tray') updateSpacers();
 
   try {
     mesh = editors[mode].build(config);
@@ -103,6 +115,58 @@ function scheduleRefresh() {
   frame = requestAnimationFrame(refresh);
 }
 
+function updateSpacers() {
+  const count = Number.isInteger(config.spacers) && config.spacers > 0 && config.spacers <= 12 ? config.spacers : 0;
+  spacerFieldset.hidden = !count;
+  for (const key of ['spacerHeight', 'spacerDiameter']) controls.get(key).row.hidden = !count;
+  if (!count) {
+    spacerInputs.replaceChildren();
+    positionInputs = [];
+    return;
+  }
+
+  if (positionInputs.length !== count) {
+    spacerInputs.replaceChildren();
+    positionInputs = Array.from({ length: count }, (_, index) => {
+      const row = document.createElement('div');
+      row.className = 'spacer-position';
+      const name = document.createElement('span');
+      name.textContent = 'Spacer ' + (index + 1);
+      row.append(name);
+
+      const inputs = {};
+      for (const axis of ['x', 'y']) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        label.className = 'value coordinate';
+        label.textContent = axis.toUpperCase();
+        input.type = 'number';
+        input.step = 'any';
+        input.inputMode = 'decimal';
+        input.setAttribute('aria-label', name.textContent + ' ' + axis.toUpperCase() + ' position in millimeters');
+        input.addEventListener('input', () => {
+          const positions = config.positions.slice();
+          positions[index] = { ...positions[index], [axis]: input.valueAsNumber };
+          config.positions = positions;
+          scheduleRefresh();
+        });
+        label.append(input);
+        row.append(label);
+        inputs[axis] = input;
+      }
+      spacerInputs.append(row);
+      return inputs;
+    });
+  }
+
+  traySpacerPositions(config).forEach((point, index) => {
+    for (const axis of ['x', 'y']) {
+      const input = positionInputs[index][axis];
+      if (document.activeElement !== input) input.value = Number.isFinite(point[axis]) ? point[axis] : '';
+    }
+  });
+}
+
 function makeControl(key, definition) {
   const [label, min, max, step, unit = 'mm'] = definition;
   const row = document.createElement('div');
@@ -110,7 +174,7 @@ function makeControl(key, definition) {
   row.innerHTML = `
     <label for="${key}">${label}</label>
     <input type="range" min="${min}" max="${max}" step="${step}"
-      aria-label="${label} slider (${unit})">
+      aria-label="${label} slider${unit ? " (" + unit + ")" : ""}">
     <span class="value">
       <input id="${key}" type="number" min="${min}" max="${max}" step="any"
         inputmode="decimal" aria-describedby="${key}-unit">
@@ -169,6 +233,9 @@ function showDesign(moveFocus = true) {
     fieldset.append(legend, container);
     parameters.append(fieldset);
   }
+  positionInputs = [];
+  spacerInputs.replaceChildren();
+  spacerFieldset.hidden = true;
   finishOptions.hidden = mode !== 'ceramic';
   if (mode === 'ceramic') finish.value = config.finish;
   preview?.setView('orbit');

@@ -56,7 +56,7 @@ function clipToLine(polygon, axis, limit, direction) {
   });
 }
 
-function roundOpenings(radius, cell, bar) {
+export function roundOpenings(radius, cell, bar) {
   const outline = Array.from({ length: 96 }, (_, index) => {
     const angle = index * Math.PI / 48;
     return [radius * Math.cos(angle), radius * Math.sin(angle)];
