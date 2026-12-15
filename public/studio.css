@@ -285,3 +285,44 @@ legend{font-size:.82rem;margin-bottom:10px}
 @media(max-width:920px){.hero{grid-template-columns:1fr 1fr}.hero-copy{padding:32px}.workspace{gap:14px;grid-template-columns:minmax(0,1fr) minmax(300px,340px)}}
 @media(max-width:740px){.workspace{grid-template-columns:1fr}.stage{height:clamp(280px,65vw,450px)}.masthead{min-height:66px}.brand{font-size:1.15rem}.download{padding:9px 13px}.hero{grid-template-columns:1fr}.hero-photo{min-height:0;aspect-ratio: 1.55}.hero-copy{padding:32px}.design-option{min-height:110px;padding:20px 46px 20px 80px}.design-icon{position:absolute;left:19px;top:23px;margin:0}.design-tray{top:35px}.design-options{gap:10px}.section-kicker{margin-top:26px}}
 @media(prefers-reduced-motion:reduce){.design-option,.download{transition:none}.design-option:hover{transform:none}}
+
+
+/* Full-bleed studio — no floating panels */
+:root{--gutter:clamp(24px,5vw,96px)}
+body{background:#f4f2ed}
+main{max-width:none;width:100%;padding:0;margin:0}
+.masthead{padding:0 var(--gutter);min-height:72px}
+body:has(#menu:not([hidden])) .masthead{position:absolute;inset:0 0 auto;z-index:5;background:transparent;border-bottom:1px solid #ffffff38;color:#fff}
+body:has(#menu:not([hidden])) .brand-mark{filter:brightness(0) invert(1)}
+.hero{display:flex;align-items:center;min-height:100vh;min-height:100svh;border-radius:0;width:100%;background:#263c31}
+.hero-photo{position:absolute;inset:0;min-height:0;aspect-ratio:auto;background-position:center 50%}
+.hero-photo::after{background:linear-gradient(90deg,rgba(12,25,18,.83),rgba(12,25,18,.46) 48%,rgba(12,25,18,.08) 100%),linear-gradient(0deg,rgba(12,25,18,.48),transparent 35%)}
+.hero-copy{padding:110px var(--gutter) 130px;max-width:850px;pointer-events:none}
+.hero-copy h1{font-size:clamp(4rem,9vw,10rem)}
+.hero-copy p:last-child{max-width:34ch}
+.hero-link{pointer-events:auto;display:inline-flex;gap:40px;align-items:center;margin-top:36px;padding:13px 0;border-bottom:1px solid #ffffff9c;color:#fff;text-decoration:none;font-size:.9rem}
+.hero-link:hover{border-color:white}
+.photo-credit{background:none;bottom:18px;right:var(--gutter);padding:0;color:#ffffffc7}
+.section-kicker,#menu-title,.studio-note{margin-left:var(--gutter);margin-right:var(--gutter)}
+.section-kicker{margin-top:54px}
+.design-options{gap:0;margin:30px var(--gutter) 0;border-block:1px solid var(--line)}
+.design-option{min-height:220px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:30px 28px 48px;transition:background .2s}
+.design-option:last-child{border-right:0}
+.design-option:hover{transform:none;box-shadow:none;background:#e8ebe3}
+.open-design{border:0;border-radius:0}
+.studio-note{padding-bottom:40px}
+#editor .intro{margin:0;padding:24px var(--gutter);border-bottom:1px solid var(--line)}
+#editor-title{font-size:clamp(2rem,3vw,3.2rem)}
+.workspace{gap:0;grid-template-columns:minmax(0,1fr) minmax(340px,25vw);align-items:stretch}
+.preview-panel,.settings-panel{border:0;border-radius:0;box-shadow:none;background:transparent}
+.preview-panel{top:0;align-self:start}
+.settings-panel{border-left:1px solid var(--line);background:#f8f7f3;min-height:100%}
+.stage{height:calc(100vh - 260px);height:calc(100svh - 260px);min-height:340px;max-height:none;background:radial-gradient(ellipse at 48% 42%,#faf9f4,#dce2d8)}
+.preview-bar,.preview-foot{padding-inline:clamp(20px,3vw,48px)}
+.settings-heading,form{padding-inline:clamp(20px,2vw,38px)}
+.zoom-controls{box-shadow:none}
+.value,.shape-options label,.finish-label select,.view-options,.view-options button,.download,.zoom-controls{border-radius:2px}
+.view-options button[aria-pressed=true]{box-shadow:none}
+@media(max-width:920px){.design-option:nth-child(2){border-right:0}.design-option:nth-child(-n+2){border-bottom:1px solid var(--line)}.workspace{grid-template-columns:minmax(0,1fr) 320px}}
+@media(max-width:740px){.workspace{grid-template-columns:1fr}.settings-panel{border-left:0;border-top:1px solid var(--line)}.stage{height:60svh;min-height:280px}.hero-photo{background-position:60% center}.hero-copy{padding:100px var(--gutter) 80px}.hero-copy h1{font-size:clamp(3.5rem,12vw,6rem)}.design-option{padding:24px 44px 24px 80px;min-height:110px}}
+@media(max-width:680px){.design-option{border-right:0;border-bottom:1px solid var(--line)}.design-option:last-child{border-bottom:0}.design-icon{left:18px}}
