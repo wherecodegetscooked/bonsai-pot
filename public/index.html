@@ -9,67 +9,92 @@
 </head>
 <body>
   <header class="masthead">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</div>
-    <button type="button" class="download" id="download" disabled><span aria-hidden="true">↓</span> Download STL</button>
+    <a href="#" class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</a>
+    <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download STL</button>
   </header>
   <main>
-    <header class="intro">
-      <h1>Air-pruning pot</h1>
-      <p>Design a bonsai training pot with a ventilated mesh.</p>
-    </header>
-    <div class="workspace">
-      <section class="preview-panel" aria-labelledby="preview-title">
-        <div class="preview-bar">
-          <h2 id="preview-title">3D preview</h2>
-          <div class="view-options" role="group" aria-label="Camera view">
-            <button type="button" data-view="orbit" aria-pressed="true">Orbit</button>
-            <button type="button" data-view="top" aria-pressed="false">Top</button>
-            <button type="button" data-view="front" aria-pressed="false">Front</button>
-          </div>
-        </div>
-        <div class="stage">
-          <canvas id="viewport" tabindex="0" aria-label="Pot preview. Use arrow keys to rotate, plus or minus to zoom."></canvas>
-          <p class="preview-message" id="preview-message" hidden></p>
-          <div class="zoom-controls" role="group" aria-label="Zoom">
-            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
-            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
-          </div>
-        </div>
-        <div class="preview-foot">
-          <span id="dimensions"></span>
-          <span class="interaction-hint">Drag to rotate · Scroll to zoom</span>
-        </div>
-      </section>
-
-      <section class="settings-panel" aria-labelledby="settings-title">
-        <div class="settings-heading">
-          <h2 id="settings-title">Pot settings</h2>
-          <button type="button" class="reset" id="reset">Reset</button>
-        </div>
-        <form id="settings" novalidate>
-          <fieldset>
-            <legend>Shape</legend>
-            <div class="shape-options">
-              <label><input name="shape" type="radio" value="round" checked><span class="shape-icon circle"></span>Round</label>
-              <label><input name="shape" type="radio" value="rectangle"><span class="shape-icon rectangle"></span>Rectangle</label>
+    <section id="menu" class="design-menu" aria-labelledby="menu-title">
+      <h1 id="menu-title" tabindex="-1">Choose a design</h1>
+      <nav class="design-options" aria-label="Designs">
+        <a href="#air-pruning" class="design-option">
+          <span class="design-icon design-air" aria-hidden="true"></span>
+          <h2>Air-pruning pot</h2>
+          <p>Ventilated walls and a mesh base.</p>
+          <span class="open-design" aria-hidden="true">↗</span>
+        </a>
+        <a href="#tray" class="design-option">
+          <span class="design-icon design-tray" aria-hidden="true"></span>
+          <h2>Solid tray</h2>
+          <p>A solid base with low walls.</p>
+          <span class="open-design" aria-hidden="true">↗</span>
+        </a>
+        <a href="#ceramic" class="design-option">
+          <span class="design-icon design-ceramic" aria-hidden="true"></span>
+          <h2>Ceramic-style pot</h2>
+          <p>Flared walls, a rounded rim, and short feet.</p>
+          <span class="open-design" aria-hidden="true">↗</span>
+        </a>
+      </nav>
+    </section>
+    <section id="editor" aria-labelledby="editor-title" hidden>
+      <header class="intro">
+        <a class="back-link" href="#">← All designs</a>
+        <h1 id="editor-title" tabindex="-1"></h1>
+      </header>
+      <div class="workspace">
+        <section class="preview-panel" aria-labelledby="preview-title">
+          <div class="preview-bar">
+            <h2 id="preview-title">3D preview</h2>
+            <div class="view-options" role="group" aria-label="Camera view">
+              <button type="button" data-view="orbit" aria-pressed="true">Orbit</button>
+              <button type="button" data-view="top" aria-pressed="false">Top</button>
+              <button type="button" data-view="front" aria-pressed="false">Front</button>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>Dimensions</legend>
-            <div id="dimensions-controls" class="controls"></div>
-          </fieldset>
-          <fieldset>
-            <legend>Mesh</legend>
-            <div id="mesh-controls" class="controls"></div>
-          </fieldset>
-          <fieldset>
-            <legend>Rim</legend>
-            <div id="rim-controls" class="controls"></div>
-          </fieldset>
-          <p id="validation" role="status" hidden></p>
-        </form>
-      </section>
-    </div>
+          </div>
+          <div class="stage">
+            <canvas id="viewport" tabindex="0" aria-label="Pot preview. Use arrow keys to rotate, plus or minus to zoom."></canvas>
+            <p class="preview-message" id="preview-message" hidden></p>
+            <div class="zoom-controls" role="group" aria-label="Zoom">
+              <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div class="preview-foot">
+            <span id="dimensions"></span>
+            <span class="interaction-hint">Drag to rotate · Scroll to zoom</span>
+          </div>
+        </section>
+
+        <section class="settings-panel" aria-labelledby="settings-title">
+          <div class="settings-heading">
+            <h2 id="settings-title">Design settings</h2>
+            <button type="button" class="reset" id="reset">Reset</button>
+          </div>
+          <form id="settings" novalidate>
+            <fieldset>
+              <legend>Shape</legend>
+              <div class="shape-options">
+                <label><input name="shape" type="radio" value="round" checked><span class="shape-icon circle"></span>Round</label>
+                <label><input name="shape" type="radio" value="rectangle"><span class="shape-icon rectangle"></span>Rectangle</label>
+              </div>
+            </fieldset>
+            <div id="parameter-groups"></div>
+            <fieldset id="finish-options" hidden>
+              <legend>Appearance</legend>
+              <label class="finish-label" for="finish">Preview finish
+                <select id="finish" name="finish">
+                  <option value="terracotta">Terracotta</option>
+                  <option value="celadon">Celadon</option>
+                  <option value="ink">Ink blue</option>
+                  <option value="sand">Sand</option>
+                </select>
+              </label>
+            </fieldset>
+            <p id="validation" role="status" hidden></p>
+          </form>
+        </section>
+      </div>
+    </section>
   </main>
   <script type="module" src="./studio.mjs"></script>
 </body>

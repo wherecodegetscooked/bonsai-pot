@@ -1,7 +1,8 @@
 const vertexSource = `
   attribute vec3 position;
   attribute vec3 normal;
-  uniform vec3 right, up, toward, scale;
+  uniform mediump vec3 toward;
+  uniform vec3 right, up, scale;
   uniform float center;
   varying mediump vec3 surfaceNormal, world;
 
@@ -18,6 +19,9 @@ const fragmentSource = `
   precision mediump float;
   uniform bool grid;
   uniform float gridSize;
+  uniform vec3 finish;
+  uniform float sheen;
+  uniform mediump vec3 toward;
   varying mediump vec3 surfaceNormal, world;
 
   void main() {
@@ -28,7 +32,9 @@ const fragmentSource = `
       vec3 n = normalize(surfaceNormal);
       float key = max(0.0, dot(n, normalize(vec3(0.25, -0.7, 0.95))));
       float fill = max(0.0, dot(n, normalize(vec3(-0.5, 0.8, 0.4))));
-      gl_FragColor = vec4(vec3(0.36, 0.48, 0.37) * (0.64 + 0.50 * key + 0.14 * fill), 1.0);
+      vec3 halfway = normalize(normalize(vec3(0.25, -0.7, 0.95)) + toward);
+      float highlight = sheen * pow(max(0.0, dot(n, halfway)), 16.0);
+      gl_FragColor = vec4(finish * (0.64 + 0.50 * key + 0.14 * fill) + highlight, 1.0);
     }
   }
 `;
@@ -83,7 +89,7 @@ export function createPreview(canvas, viewChanged) {
   gl.enableVertexAttribArray(position);
   gl.enableVertexAttribArray(normal);
   const uniforms = Object.fromEntries(
-    ['right', 'up', 'toward', 'scale', 'center', 'grid', 'gridSize']
+    ['right', 'up', 'toward', 'scale', 'center', 'grid', 'gridSize', 'finish', 'sheen']
       .map(name => [name, gl.getUniformLocation(program, name)]),
   );
 
@@ -93,6 +99,8 @@ export function createPreview(canvas, viewChanged) {
   let vertexCount = 0;
   let gridCount = 0;
   let pointer;
+  let finish = [0.36, 0.48, 0.37];
+  let sheen = 0;
 
   function drawBuffer(buffer, type, count) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -136,6 +144,8 @@ export function createPreview(canvas, viewChanged) {
     drawBuffer(gridBuffer, gl.LINES, gridCount);
     gl.depthMask(true);
     gl.uniform1i(uniforms.grid, 0);
+    gl.uniform3fv(uniforms.finish, finish);
+    gl.uniform1f(uniforms.sheen, sheen);
     drawBuffer(meshBuffer, gl.TRIANGLES, vertexCount);
   }
 
@@ -180,7 +190,9 @@ export function createPreview(canvas, viewChanged) {
   new ResizeObserver(draw).observe(canvas);
 
   return {
-    setMesh(mesh) {
+    setMesh(mesh, color, gloss = 0) {
+      if (color) finish = color;
+      sheen = gloss;
       vertexCount = mesh ? mesh.vertices.length / 6 : 0;
       if (mesh) {
         bounds = mesh.bounds;

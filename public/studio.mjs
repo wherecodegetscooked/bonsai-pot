@@ -1,17 +1,53 @@
 import { binaryStl, defaults, potMesh, settings } from './pot.mjs';
+import { solidDefaults, solidMesh, solidSettings } from './solid.mjs';
 import { createPreview } from './preview.mjs';
 
+const menu = document.querySelector('#menu');
+const editor = document.querySelector('#editor');
+const title = document.querySelector('#editor-title');
 const form = document.querySelector('#settings');
+const parameters = document.querySelector('#parameter-groups');
+const finish = document.querySelector('#finish');
+const finishOptions = document.querySelector('#finish-options');
 const download = document.querySelector('#download');
 const validation = document.querySelector('#validation');
 const dimensions = document.querySelector('#dimensions');
 const message = document.querySelector('#preview-message');
 const cameraButtons = document.querySelectorAll('[data-view]');
 const zoomButtons = document.querySelectorAll('.zoom-controls button');
-const config = { ...defaults };
-const controls = new Map();
 const numberFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
+const dimensionKeys = ['diameter', 'width', 'length', 'height'];
+const editors = {
+  'air-pruning': {
+    title: 'Air-pruning pot', name: 'air-pruning-pot', defaults, settings, build: potMesh,
+    groups: { Dimensions: dimensionKeys, Mesh: ['cell', 'bar', 'wall', 'base'], Rim: ['rim', 'lip'] },
+  },
+  tray: {
+    title: 'Solid tray', name: 'solid-tray',
+    defaults: solidDefaults.tray, settings: solidSettings.tray, build: config => solidMesh('tray', config),
+    groups: { Dimensions: dimensionKeys, Thickness: ['wall', 'base'] },
+  },
+  ceramic: {
+    title: 'Ceramic-style pot', name: 'ceramic-style-pot',
+    defaults: solidDefaults.ceramic, settings: solidSettings.ceramic, build: config => solidMesh('ceramic', config),
+    groups: {
+      Dimensions: dimensionKeys, Walls: ['wall', 'base', 'taper', 'curve', 'corner'],
+      Rim: ['rim', 'lip'], Base: ['feet', 'drain'],
+    },
+  },
+};
+
+const finishes = {
+  terracotta: { color: [0.62, 0.36, 0.27], sheen: 0.025 },
+  celadon: { color: [0.42, 0.63, 0.55], sheen: 0.1 },
+  ink: { color: [0.22, 0.36, 0.47], sheen: 0.13 },
+  sand: { color: [0.72, 0.61, 0.47], sheen: 0.04 },
+};
+const states = new Map(Object.entries(editors).map(([id, type]) => [id, { ...type.defaults }]));
+const controls = new Map();
+let mode;
+let config;
 let mesh;
 let preview;
 let frame;
@@ -25,13 +61,15 @@ try {
 }
 
 function refresh() {
+  if (!mode) return;
   const round = config.shape === 'round';
-  for (const key of ['diameter', 'width', 'length']) {
-    controls.get(key).row.hidden = round ? key !== 'diameter' : key === 'diameter';
+  for (const key of ['diameter', 'width', 'length', 'corner']) {
+    const control = controls.get(key);
+    if (control) control.row.hidden = round ? key !== 'diameter' : key === 'diameter';
   }
 
   try {
-    mesh = potMesh(config);
+    mesh = editors[mode].build(config);
     validation.hidden = true;
   } catch (error) {
     mesh = undefined;
@@ -39,7 +77,10 @@ function refresh() {
     validation.hidden = false;
   }
 
-  preview?.setMesh(mesh);
+  const style = mode === 'ceramic' ? finishes[config.finish] : {
+    color: mode === 'tray' ? [0.42, 0.52, 0.56] : [0.36, 0.48, 0.37], sheen: 0,
+  };
+  preview?.setMesh(mesh, style.color, style.sheen);
   download.disabled = !mesh;
   message.textContent = preview
     ? 'Adjust the settings to update the preview.'
@@ -53,7 +94,7 @@ function refresh() {
   dimensions.textContent = round
     ? 'Ø ' + width + ' × ' + height + ' mm'
     : width + ' × ' + length + ' × ' + height + ' mm';
-  dimensions.title = 'Overall dimensions, including top rim';
+  dimensions.title = 'Overall dimensions';
 }
 
 function scheduleRefresh() {
@@ -62,65 +103,92 @@ function scheduleRefresh() {
   frame = requestAnimationFrame(refresh);
 }
 
-const groups = {
-  dimensions: ['diameter', 'width', 'length', 'height'],
-  mesh: ['cell', 'bar', 'wall', 'base'],
-  rim: ['rim', 'lip'],
-};
+function makeControl(key, definition) {
+  const [label, min, max, step, unit = 'mm'] = definition;
+  const row = document.createElement('div');
+  row.className = 'control';
+  row.innerHTML = `
+    <label for="${key}">${label}</label>
+    <input type="range" min="${min}" max="${max}" step="${step}"
+      aria-label="${label} slider (${unit})">
+    <span class="value">
+      <input id="${key}" type="number" min="${min}" max="${max}" step="any"
+        inputmode="decimal" aria-describedby="${key}-unit">
+      <span class="unit" id="${key}-unit">${unit}</span>
+    </span>`;
+  const slider = row.querySelector('input[type="range"]');
+  const number = row.querySelector('input[type="number"]');
+  slider.value = number.value = config[key];
+  controls.set(key, { row, slider, number });
 
-for (const [group, keys] of Object.entries(groups)) {
-  const container = document.querySelector('#' + group + '-controls');
-  for (const key of keys) {
-    const [label, min, max, step] = settings[key];
-    const row = document.createElement('div');
-    row.className = 'control';
-    row.innerHTML = `
-      <label for="${key}">${label}</label>
-      <input type="range" min="${min}" max="${max}" step="${step}"
-        aria-label="${label} slider in millimeters">
-      <span class="value">
-        <input id="${key}" type="number" min="${min}" max="${max}" step="any"
-          inputmode="decimal" aria-describedby="${key}-unit">
-        <span class="unit" id="${key}-unit">mm</span>
-      </span>`;
-    const slider = row.querySelector('input[type="range"]');
-    const number = row.querySelector('input[type="number"]');
-    slider.value = number.value = config[key];
-    controls.set(key, { row, slider, number });
-    container.append(row);
+  slider.addEventListener('input', () => {
+    number.value = slider.value;
+    config[key] = slider.valueAsNumber;
+    scheduleRefresh();
+  });
+  number.addEventListener('input', () => {
+    config[key] = number.valueAsNumber;
+    if (Number.isFinite(config[key])) slider.value = config[key];
+    scheduleRefresh();
+  });
+  number.addEventListener('change', () => {
+    if (Number.isFinite(config[key])) {
+      config[key] = Math.round(config[key] * 100) / 100;
+      number.value = config[key];
+      scheduleRefresh();
+    }
+  });
+  return row;
+}
 
-    slider.addEventListener('input', () => {
-      number.value = slider.value;
-      config[key] = slider.valueAsNumber;
-      scheduleRefresh();
-    });
-    number.addEventListener('input', () => {
-      config[key] = number.valueAsNumber;
-      if (Number.isFinite(config[key])) slider.value = config[key];
-      scheduleRefresh();
-    });
-    number.addEventListener('change', () => {
-      if (Number.isFinite(config[key])) {
-        config[key] = Math.round(config[key] * 100) / 100;
-        number.value = config[key];
-        scheduleRefresh();
-      }
-    });
+function showDesign(moveFocus = true) {
+  cancelAnimationFrame(frame);
+  const requested = location.hash.slice(1);
+  mode = Object.hasOwn(editors, requested) ? requested : undefined;
+  menu.hidden = Boolean(mode);
+  editor.hidden = download.hidden = !mode;
+  if (!mode) {
+    mesh = undefined;
+    if (moveFocus) document.querySelector('#menu-title').focus();
+    return;
   }
+
+  const type = editors[mode];
+  config = states.get(mode);
+  title.textContent = type.title;
+  form.elements.shape.value = config.shape;
+  controls.clear();
+  parameters.replaceChildren();
+  for (const [name, keys] of Object.entries(type.groups)) {
+    const fieldset = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    const container = document.createElement('div');
+    container.className = 'controls';
+    legend.textContent = name;
+    for (const key of keys) container.append(makeControl(key, type.settings[key]));
+    fieldset.append(legend, container);
+    parameters.append(fieldset);
+  }
+  finishOptions.hidden = mode !== 'ceramic';
+  if (mode === 'ceramic') finish.value = config.finish;
+  preview?.setView('orbit');
+  refresh();
+  if (moveFocus) title.focus();
 }
 
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('change', event => {
-  if (event.target.name === 'shape') {
-    config.shape = event.target.value;
-    scheduleRefresh();
-  }
+  if (event.target.name === 'shape') config.shape = event.target.value;
+  else if (event.target.name === 'finish') config.finish = event.target.value;
+  else return;
+  scheduleRefresh();
 });
 
 document.querySelector('#reset').addEventListener('click', () => {
-  Object.assign(config, defaults);
-  form.elements.shape.value = defaults.shape;
-  for (const [key, { slider, number }] of controls) slider.value = number.value = defaults[key];
+  Object.assign(config, editors[mode].defaults);
+  form.elements.shape.value = config.shape;
+  if (mode === 'ceramic') finish.value = config.finish;
+  for (const [key, { slider, number }] of controls) slider.value = number.value = config[key];
   preview?.setView('orbit');
   scheduleRefresh();
 });
@@ -138,11 +206,12 @@ download.addEventListener('click', () => {
   const link = document.createElement('a');
   link.href = url;
   const footprint = config.shape === 'round' ? 'd' + config.diameter : config.width + 'x' + config.length;
-  link.download = 'air-pruning-pot-' + footprint + 'x' + config.height + 'mm.stl';
+  link.download = editors[mode].name + '-' + footprint + 'x' + config.height + 'mm.stl';
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 });
 
-refresh();
+window.addEventListener('hashchange', () => showDesign());
+showDesign(false);

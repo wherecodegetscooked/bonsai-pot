@@ -274,6 +274,20 @@ function normal(a, b, c) {
   return [x / magnitude, y / magnitude, z / magnitude];
 }
 
+export function meshBuilder() {
+  const data = [];
+  function triangle(a, b, c) {
+    const n = normal(a, b, c);
+    data.push(...a, ...n, ...b, ...n, ...c, ...n);
+  }
+
+  function quad(a, b, c, d) {
+    triangle(a, b, c);
+    triangle(a, c, d);
+  }
+  return { data, triangle, quad };
+}
+
 export function potMesh(config) {
   if (config.shape !== 'round' && config.shape !== 'rectangle') throw new Error('Choose a pot shape.');
   const round = config.shape === 'round';
@@ -314,16 +328,7 @@ export function potMesh(config) {
     return [Math.fround(x * scale), Math.fround(y * scale), Math.fround(z)];
   }
 
-  const data = [];
-  function triangle(a, b, c) {
-    const n = normal(a, b, c);
-    data.push(...a, ...n, ...b, ...n, ...c, ...n);
-  }
-
-  function quad(a, b, c, d) {
-    triangle(a, b, c);
-    triangle(a, c, d);
-  }
+  const { data, triangle, quad } = meshBuilder();
 
   function rectangularFloor() {
     const x = axis(innerX, sizes);
