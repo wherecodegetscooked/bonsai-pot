@@ -1,6 +1,6 @@
 # Bonsai Pot Studio
 
-A static browser editor for round and four-corner air-pruning pots, solid trays, and ceramic-style display pots. Choose a design from the menu, edit it with a live 3D preview, and export a binary STL for slicing.
+A static browser editor for round and four-corner air-pruning pots, solid trays, ceramic-style display pots, and standalone round drainage screens. Choose a design from the menu, edit it with a live 3D preview, and export a binary STL for slicing.
 
 ## Local preview
 
@@ -15,6 +15,8 @@ Cell size is the target opening size. Mesh width sets the material between openi
 Trays have a solid floor, adjustable wall and base thickness, configurable corner rounding, and up to 12 integrated spacers. Spacer height and diameter are shared. X and Y positions are measured from the centre of the tray and can be edited individually.
 
 Ceramic-style pots have a flat underside, adjustable flare, wall curve, corner radius and rim. The base has four wire holes with an adjustable margin and diameter. In the round shape the four holes are distributed diagonally around the base. A configurable circular drainage area contains an integrated mesh. Set the drain diameter to zero to omit the drainage area. Ceramic finishes change the preview color. STL stores the geometry.
+
+Standalone drainage screens have five settings in millimeters: diameter, material thickness, hole diameter, centre-to-centre hole spacing, and border width. Round openings at the perimeter are clipped at the solid border.
 
 The app includes [Earcut](https://github.com/mapbox/earcut/tree/v3.0.2) for triangulating the floor cutouts. Its ISC license is included in `public/vendor/earcut.LICENSE`.
 

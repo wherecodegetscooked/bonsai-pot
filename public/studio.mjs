@@ -1,5 +1,6 @@
 import { binaryStl, defaults, potMesh, settings } from './pot.mjs';
 import { solidDefaults, solidMesh, solidSettings, traySpacerPositions } from './solid.mjs';
+import { drainageScreen, screenDefaults, screenSettings } from './drainage.mjs';
 import { createPreview } from './preview.mjs';
 
 const menu = document.querySelector('#menu');
@@ -7,6 +8,7 @@ const editor = document.querySelector('#editor');
 const title = document.querySelector('#editor-title');
 const form = document.querySelector('#settings');
 const parameters = document.querySelector('#parameter-groups');
+const shapeOptions = document.querySelector('#shape-options');
 const spacerFieldset = document.querySelector('#spacer-positions');
 const spacerInputs = document.querySelector('#spacer-inputs');
 const finish = document.querySelector('#finish');
@@ -41,6 +43,11 @@ const editors = {
       Rim: ['rim', 'lip'], Drainage: ['drain', 'drainCell', 'drainBar'],
       'Wire holes': ['wireDiameter', 'wireMargin'],
     },
+  },
+  drainage: {
+    title: 'Drainage mesh', name: 'drainage-mesh', view: 'top', roundOnly: true,
+    defaults: screenDefaults, settings: screenSettings, build: drainageScreen,
+    groups: { Dimensions: ['diameter', 'height'], Perforations: ['holeDiameter', 'holeSpacing', 'borderWidth'] },
   },
 };
 
@@ -221,6 +228,7 @@ function showDesign(moveFocus = true) {
   config = states.get(mode);
   title.textContent = type.title;
   form.elements.shape.value = config.shape;
+  shapeOptions.hidden = Boolean(type.roundOnly);
   controls.clear();
   parameters.replaceChildren();
   for (const [name, keys] of Object.entries(type.groups)) {
@@ -229,6 +237,12 @@ function showDesign(moveFocus = true) {
     const container = document.createElement('div');
     container.className = 'controls';
     legend.textContent = name;
+    if (keys.includes('holeSpacing')) {
+      const hint = document.createElement('p');
+      hint.className = 'setting-hint';
+      hint.textContent = 'Hole spacing is measured centre to centre.';
+      container.append(hint);
+    }
     for (const key of keys) container.append(makeControl(key, type.settings[key]));
     fieldset.append(legend, container);
     parameters.append(fieldset);
@@ -238,7 +252,7 @@ function showDesign(moveFocus = true) {
   spacerFieldset.hidden = true;
   finishOptions.hidden = mode !== 'ceramic';
   if (mode === 'ceramic') finish.value = config.finish;
-  preview?.setView('orbit');
+  preview?.setView(editors[mode].view ?? 'orbit');
   refresh();
   if (moveFocus) title.focus();
 }
@@ -256,7 +270,7 @@ document.querySelector('#reset').addEventListener('click', () => {
   form.elements.shape.value = config.shape;
   if (mode === 'ceramic') finish.value = config.finish;
   for (const [key, { slider, number }] of controls) slider.value = number.value = config[key];
-  preview?.setView('orbit');
+  preview?.setView(editors[mode].view ?? 'orbit');
   scheduleRefresh();
 });
 

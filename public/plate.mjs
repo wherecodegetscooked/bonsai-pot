@@ -6,13 +6,34 @@ function cross(a, b, c) {
 
 // Earcut can omit collinear vertices on a straight boundary. Reinsert them
 // so the plate and adjacent wall surfaces share exactly the same STL edges.
-function splitEdge(a, b, points) {
+function bound(points, axis, value, upper = false) {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    const coordinate = points[middle][axis];
+    if (coordinate < value || (upper && coordinate === value)) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function splitEdge(a, b, pointsByAxis) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const lengthSquared = dx * dx + dy * dy;
   const onEdge = [];
   const collinearTolerance = Math.min(1e-8, Math.sqrt(lengthSquared) * 1e-7);
-  for (const p of points) {
+  // Search the smaller coordinate range. Dense perforation plates contain
+  // thousands of vertices, most of which cannot lie on a given edge.
+  const ranges = pointsByAxis.map((points, axis) => [
+    bound(points, axis, Math.min(a[axis], b[axis])),
+    bound(points, axis, Math.max(a[axis], b[axis]), true),
+  ]);
+  const axis = ranges[0][1] - ranges[0][0] <= ranges[1][1] - ranges[1][0] ? 0 : 1;
+  const [start, end] = ranges[axis];
+  for (let i = start; i < end; i++) {
+    const p = pointsByAxis[axis][i];
     if (p === a || p === b) continue;
     const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSquared;
     if (t <= 0 || t >= 1) continue;
@@ -32,11 +53,12 @@ export function triangulatePlate(outline, cutouts, z, upwards, triangle) {
     for (const [x, y] of loop) points.push([Math.fround(x), Math.fround(y), Math.fround(z)]);
   }
   const indices = earcut(points.flatMap(([x, y]) => [x, y]), offsets);
+  const pointsByAxis = [0, 1].map(axis => [...points].sort((a, b) => a[axis] - b[axis]));
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = indices.slice(i, i + 3).map(index => points[index]);
     const area = cross(a, b, c);
     if (area === 0) continue;
-    const faces = [...splitEdge(a, b, points), b, ...splitEdge(b, c, points), c, ...splitEdge(c, a, points)];
+    const faces = [...splitEdge(a, b, pointsByAxis), b, ...splitEdge(b, c, pointsByAxis), c, ...splitEdge(c, a, pointsByAxis)];
     const forward = (area > 0) === upwards;
     if (faces.length === 2) {
       if (forward) triangle(a, b, c);
