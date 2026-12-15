@@ -41,8 +41,88 @@ function axis(span, { cell, bar, wall }) {
   };
 }
 
-// Lay the floor out on a Cartesian grid. Only include holes that fit entirely
-// inside the round wall, with a solid border for the floor-to-wall joint.
+// Fit a smaller rectangle inside a grid cell by moving its outer edges
+// towards the center. Centerline cells stay symmetric about their axis.
+function fitRoundCell(x, y, radius, minimum) {
+  const xMin = x.near + (x.center ? minimum / 2 : minimum);
+  const yMin = y.near + (y.center ? minimum / 2 : minimum);
+  const available = coordinate => Math.sqrt(Math.max(0, radius * radius - coordinate * coordinate));
+  const xLimit = Math.min(x.far, available(yMin));
+  if (xLimit < xMin) return null;
+
+  function interval(axis, limit) {
+    const far = limit >= axis.far ? axis.far : Math.floor(limit * 100 + 1e-8) / 100;
+    if (axis.center) return [-far, far];
+    return axis.sign < 0 ? [-far, -axis.near] : [axis.near, far];
+  }
+
+  if (Math.hypot(x.far, y.far) <= radius) return [...interval(x, x.far), ...interval(y, y.far)];
+
+  // Compare possible rectangular cuts to keep as much drainage area as possible.
+  let best = null;
+  let bestArea = 0;
+  for (let step = 0; step <= 16; step++) {
+    const xCandidate = xMin + (xLimit - xMin) * step / 16;
+    const [left, right] = interval(x, xCandidate);
+    const [bottom, top] = interval(y, available(Math.max(Math.abs(left), Math.abs(right))));
+    const width = right - left;
+    const height = top - bottom;
+    const area = width * height;
+    if (width + 1e-8 < minimum || height + 1e-8 < minimum || area <= bestArea) continue;
+    best = [left, right, bottom, top];
+    bestArea = area;
+  }
+  return best;
+}
+
+function roundOpenings(radius, cell, bar) {
+  const axes = [{ center: true, near: 0, far: cell / 2 }];
+  const pitch = Math.round((cell + bar) * 100);
+  const half = Math.round(cell * 100);
+  for (let index = 1; (2 * index * pitch - half) / 200 < radius; index++) {
+    const near = (2 * index * pitch - half) / 200;
+    const far = (2 * index * pitch + half) / 200;
+    axes.push({ sign: 1, near, far });
+    axes.unshift({ sign: -1, near, far });
+  }
+
+  const minimum = Math.max(0.8, cell / 4);
+  const openings = [];
+  for (const y of axes) {
+    for (const x of axes) {
+      const hole = fitRoundCell(x, y, radius, minimum);
+      if (!hole) continue;
+      const [left, right, bottom, top] = hole;
+      openings.push({ left, right, bottom, top });
+    }
+  }
+  return openings;
+}
+
+function floorSlabs(openings, radius) {
+  const changes = new Map([[-radius, { start: [], end: [] }], [radius, { start: [], end: [] }]]);
+  for (const hole of openings) {
+    for (const [height, event] of [[hole.bottom, 'start'], [hole.top, 'end']]) {
+      if (!changes.has(height)) changes.set(height, { start: [], end: [] });
+      changes.get(height)[event].push(hole);
+    }
+  }
+
+  const levels = [...changes.keys()].sort((a, b) => a - b);
+  const active = new Set();
+  return levels.slice(0, -1).map((bottom, index) => {
+    const top = levels[index + 1];
+    const here = changes.get(bottom);
+    const next = changes.get(top);
+    for (const hole of here.end) active.delete(hole);
+    for (const hole of here.start) active.add(hole);
+    const holes = [...active].sort((a, b) => a.left - b.left);
+    const ends = list => [...new Set(list.flatMap(({ left, right }) => [left, right]))].sort((a, b) => a - b);
+    return { bottom, top, holes, bottomCuts: ends([...holes, ...here.end]), topCuts: ends([...holes, ...next.start]) };
+  });
+}
+
+// Keep full drainage openings in the center and narrower ones along the curve.
 function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
   const radius = diameter / 2 - wall;
   const mid = radius + wall / 2;
@@ -75,22 +155,11 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
   }
 
   const inradius = radius * Math.cos(Math.max(holeAngle, Math.PI / 48) / 2);
-  const edgeWidth = Math.max(bar, Math.min(wall, inradius - cell / Math.SQRT2 - 0.0001));
-  const insetRadius = inradius - edgeWidth;
-  const openings = [];
-  for (let offset = 0; offset + cell / 2 < insetRadius; offset += cell + bar) {
-    openings.push([offset - cell / 2, offset + cell / 2]);
-    if (offset) openings.unshift([-offset - cell / 2, -offset + cell / 2]);
-  }
+  const openings = roundOpenings(inradius - bar, cell, bar);
+  if (!openings.length) throw new Error('Reduce the cell size, wall thickness or mesh width, or increase the diameter to fit an opening inside the solid base border.');
 
-  const rows = openings.map(([bottom, top]) => {
-    const y = Math.max(Math.abs(bottom), Math.abs(top));
-    const holes = openings.filter(([left, right]) => Math.hypot(Math.max(Math.abs(left), Math.abs(right)), y) < insetRadius);
-    return { bottom, top, holes };
-  }).filter(row => row.holes.length);
-  if (!rows.length) throw new Error('Reduce the cell size, wall thickness or mesh width, or increase the diameter to fit an opening inside the solid base border.');
-
-  const cuts = rows.flatMap(({ bottom, top }) => [bottom, top]);
+  const slabs = floorSlabs(openings, radius);
+  const cuts = slabs.slice(1).map(slab => slab.bottom);
   // A cut very close to a ring vertex is the same seam at STL precision.
   for (const vertex of ring) {
     const cut = cuts.find(y => Math.abs(vertex.y - y) < 0.00005);
@@ -127,23 +196,14 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
 
   const left = boundary.filter(p => p.x <= 0).sort((a, b) => a.y - b.y);
   const right = boundary.filter(p => p.x >= 0).sort((a, b) => a.y - b.y);
-  const levels = [-radius, ...cuts, radius];
-
-  // Split the plate into horizontal slabs and cut each hole out as one
-  // rectangle. Neighbouring slabs use the same vertices along their seam.
-  for (let i = 0; i + 1 < levels.length; i++) {
-    const bottom = levels[i];
-    const top = levels[i + 1];
+  // Adjacent slabs share seam vertices even where partial openings start or end.
+  for (const { bottom, top, holes, bottomCuts, topCuts } of slabs) {
     const leftSide = left.filter(p => p.y >= bottom && p.y <= top);
     const rightSide = right.filter(p => p.y >= bottom && p.y <= top);
-    const row = rows[Math.floor(i / 2)];
-    const holes = i % 2 === 1 ? row.holes : [];
-    const bottomCuts = (i % 2 === 1 ? holes : rows[i / 2 - 1]?.holes ?? []).flat();
-    const topCuts = (i % 2 === 1 ? holes : row?.holes ?? []).flat();
 
     for (let section = 0; section <= holes.length; section++) {
-      const start = holes[section - 1]?.[1];
-      const end = holes[section]?.[0];
+      const start = holes[section - 1]?.right;
+      const end = holes[section]?.left;
       const startBottom = start ?? leftSide[0].x;
       const startTop = start ?? leftSide.at(-1).x;
       const endBottom = end ?? rightSide[0].x;
@@ -158,12 +218,15 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
       ]);
     }
 
-    for (const [a, b] of holes) {
-      const corners = [[a, bottom], [a, top], [b, top], [b, bottom]];
-      corners.forEach(([x, y], index) => {
-        const [nextX, nextY] = corners[(index + 1) % corners.length];
-        quad(atHeight(x, y, 0), atHeight(nextX, nextY, 0), atHeight(nextX, nextY, base), atHeight(x, y, base));
-      });
+    function holeWall(x, y, nextX, nextY) {
+      quad(atHeight(x, y, 0), atHeight(nextX, nextY, 0), atHeight(nextX, nextY, base), atHeight(x, y, base));
+    }
+
+    for (const hole of holes) {
+      holeWall(hole.left, bottom, hole.left, top);
+      holeWall(hole.right, top, hole.right, bottom);
+      if (hole.bottom === bottom) holeWall(hole.right, bottom, hole.left, bottom);
+      if (hole.top === top) holeWall(hole.left, top, hole.right, top);
     }
   }
 
