@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f2">
+  <title>Bonsai Pot Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</div>
+    <button type="button" class="download" id="download" disabled><span aria-hidden="true">↓</span> Download STL</button>
+  </header>
+  <main>
+    <header class="intro">
+      <h1>Air-pruning pot</h1>
+      <p>Design a bonsai training pot with a ventilated mesh.</p>
+    </header>
+    <div class="workspace">
+      <section class="preview-panel" aria-labelledby="preview-title">
+        <div class="preview-bar">
+          <h2 id="preview-title">3D preview</h2>
+          <div class="view-options" role="group" aria-label="Camera view">
+            <button type="button" data-view="orbit" aria-pressed="true">Orbit</button>
+            <button type="button" data-view="top" aria-pressed="false">Top</button>
+            <button type="button" data-view="front" aria-pressed="false">Front</button>
+          </div>
+        </div>
+        <div class="stage">
+          <canvas id="viewport" tabindex="0" aria-label="Pot preview. Use arrow keys to rotate, plus or minus to zoom."></canvas>
+          <p class="preview-message" id="preview-message" hidden></p>
+          <div class="zoom-controls" role="group" aria-label="Zoom">
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div class="preview-foot">
+          <span id="dimensions"></span>
+          <span class="interaction-hint">Drag to rotate · Scroll to zoom</span>
+        </div>
+      </section>
+
+      <section class="settings-panel" aria-labelledby="settings-title">
+        <div class="settings-heading">
+          <h2 id="settings-title">Pot settings</h2>
+          <button type="button" class="reset" id="reset">Reset</button>
+        </div>
+        <form id="settings" novalidate>
+          <fieldset>
+            <legend>Shape</legend>
+            <div class="shape-options">
+              <label><input name="shape" type="radio" value="round" checked><span class="shape-icon circle"></span>Round</label>
+              <label><input name="shape" type="radio" value="rectangle"><span class="shape-icon rectangle"></span>Rectangle</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Dimensions</legend>
+            <div id="dimensions-controls" class="controls"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Mesh</legend>
+            <div id="mesh-controls" class="controls"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Rim</legend>
+            <div id="rim-controls" class="controls"></div>
+          </fieldset>
+          <p id="validation" role="status" hidden></p>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./studio.mjs"></script>
+</body>
+</html>
