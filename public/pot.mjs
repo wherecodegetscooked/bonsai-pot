@@ -16,10 +16,10 @@ export const settings = {
   lip: ['Top rim width', 0, 12, 0.5],
 };
 
-// Center whole openings along each span, leaving a solid bar at either end.
-function lattice(span, opening, bar) {
-  const count = Math.floor((span + 1e-9) / (opening + bar));
-  if (!count) return [{ end: span, open: false }];
+// Center whole openings along each span, reserving solid material at both ends.
+function lattice(span, opening, bar, minimumEnd = bar / 2) {
+  const count = Math.floor((span - 2 * minimumEnd + bar + 1e-9) / (opening + bar));
+  if (count < 1) return [{ end: span, open: false }];
   const margin = (span - count * opening - (count - 1) * bar) / 2;
   const strips = [{ end: margin, open: false }];
   for (let index = 0; index < count; index++) {
@@ -30,8 +30,11 @@ function lattice(span, opening, bar) {
   return strips;
 }
 
-function axis(span, { cell, bar }) {
-  const strips = lattice(span, cell, bar);
+function axis(span, { cell, bar, wall }) {
+  // Carry a full bar through the corner, or as much wall thickness as fits
+  // while still leaving room for at least one opening.
+  const minimumEnd = Math.max(bar, Math.min(wall, (span - cell) / 2));
+  const strips = lattice(span, cell, bar, minimumEnd);
   return {
     values: [-1, ...strips.map(({ end }) => 2 * end / span - 1)],
     openings: strips.map(({ open }) => open),
@@ -71,7 +74,9 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
     addArc(middle + holeAngle / 2, from + pitch, false);
   }
 
-  const insetRadius = radius * Math.cos(Math.max(holeAngle, Math.PI / 48) / 2) - bar / 2;
+  const inradius = radius * Math.cos(Math.max(holeAngle, Math.PI / 48) / 2);
+  const edgeWidth = Math.max(bar, Math.min(wall, inradius - cell / Math.SQRT2 - 0.0001));
+  const insetRadius = inradius - edgeWidth;
   const openings = [];
   for (let offset = 0; offset + cell / 2 < insetRadius; offset += cell + bar) {
     openings.push([offset - cell / 2, offset + cell / 2]);
@@ -83,7 +88,7 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
     const holes = openings.filter(([left, right]) => Math.hypot(Math.max(Math.abs(left), Math.abs(right)), y) < insetRadius);
     return { bottom, top, holes };
   }).filter(row => row.holes.length);
-  if (!rows.length) throw new Error('Reduce the cell size or increase the diameter so a rectangular drainage opening fits in the base.');
+  if (!rows.length) throw new Error('Reduce the cell size, wall thickness or mesh width, or increase the diameter to fit an opening inside the solid base border.');
 
   const cuts = rows.flatMap(({ bottom, top }) => [bottom, top]);
   // A cut very close to a ring vertex is the same seam at STL precision.
@@ -210,7 +215,11 @@ export function potMesh(config) {
   const rows = lattice(upper - lower, cell, bar);
 
   function rectangularPoint([u, v], z, offset = 0) {
-    return [Math.fround(u * (innerX / 2 + offset)), Math.fround(v * (innerY / 2 + offset)), Math.fround(z)];
+    // Move the outside face perpendicular to the side. Only the footprint
+    // extremes move along each axis, so the two solid sides meet at the corner.
+    const x = u * (innerX / 2 + (Math.abs(u) === 1 ? offset : 0));
+    const y = v * (innerY / 2 + (Math.abs(v) === 1 ? offset : 0));
+    return [Math.fround(x), Math.fround(y), Math.fround(z)];
   }
 
   function roundPoint([x, y], z, offset = 0) {
@@ -233,7 +242,7 @@ export function potMesh(config) {
     const x = axis(innerX, sizes);
     const y = axis(innerY, sizes);
     if (!x.openings.includes(true) || !y.openings.includes(true)) {
-      throw new Error('Reduce the cell size or increase the footprint so a drainage opening fits in the base.');
+      throw new Error('Reduce the cell size, wall thickness or mesh width, or increase the footprint to fit an opening between the solid corners.');
     }
     const nx = x.openings.length;
     const ny = y.openings.length;
