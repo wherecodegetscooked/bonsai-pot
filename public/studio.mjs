@@ -2,6 +2,8 @@ import { binaryStl, defaults, potMesh, settings } from './pot.mjs';
 import { solidDefaults, solidMesh, solidSettings, traySpacerPositions } from './solid.mjs';
 import { drainageScreen, screenDefaults, screenSettings } from './drainage.mjs';
 import { createPreview } from './preview.mjs';
+import { matchPot, matchTray, rimClearance } from './matching.mjs';
+import { setupPresets, presetOptions, presetConfig } from './presets.mjs';
 
 const menu = document.querySelector('#menu');
 const editor = document.querySelector('#editor');
@@ -20,6 +22,13 @@ const message = document.querySelector('#preview-message');
 const cameraButtons = document.querySelectorAll('[data-view]');
 const zoomButtons = document.querySelectorAll('.zoom-controls button');
 const numberFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+const match = document.querySelector('#match');
+const pair = document.querySelector('#pair');
+const together = document.querySelector('#together');
+const clearance = document.querySelector('#clearance');
+const switchPart = document.querySelector('#switch-part');
+const settingsPanel = document.querySelector('.settings-panel');
+const presets = setupPresets(loadControls);
 
 const dimensionKeys = ['diameter', 'width', 'length', 'height'];
 const editors = {
@@ -65,6 +74,8 @@ let mesh;
 let preview;
 let frame;
 let positionInputs = [];
+let pairedPot;
+let companion;
 
 try {
   preview = createPreview(document.querySelector('#viewport'), view => {
@@ -72,6 +83,34 @@ try {
   });
 } catch {
   for (const button of [...cameraButtons, ...zoomButtons]) button.disabled = true;
+}
+
+function part(id, mesh, lift) {
+  const style = id === 'ceramic' ? finishes[states.get(id).finish] : {
+    color: id === 'tray' ? [0.42, 0.52, 0.56] : [0.36, 0.48, 0.37], sheen: 0,
+  };
+  return { mesh, lift: id === 'tray' ? 0 : lift, ...style };
+}
+
+function updatePreview() {
+  const both = companion?.mesh && mesh && together.checked;
+  const tray = states.get('tray');
+  const lift = both ? tray.base + (tray.spacers ? tray.spacerHeight : 0) : 0;
+  preview?.setParts(mesh && part(mode, mesh, lift), both && part(companion.id, companion.mesh, lift));
+  if (!companion) return;
+  const gap = rimClearance(states.get(pairedPot), tray);
+  clearance.classList.toggle('warning', !mesh || !companion.mesh || gap === null || gap < -1e-7);
+  if (!mesh || !companion.mesh) clearance.textContent = 'Check both designs';
+  else if (gap === null) clearance.textContent = 'Different shapes';
+  else if (gap < -1e-7) clearance.textContent = 'Rim overhangs by ' + numberFormat.format(-gap) + ' mm';
+  else clearance.textContent = numberFormat.format(Math.max(0, gap)) + ' mm minimum rim gap';
+}
+
+function sizeLabel(bounds, round) {
+  const [width, length, height] = bounds.map(value => numberFormat.format(value));
+  return round
+    ? 'Ø ' + width + ' × ' + height + ' mm'
+    : width + ' × ' + length + ' × ' + height + ' mm';
 }
 
 function refresh() {
@@ -96,11 +135,9 @@ function refresh() {
     validation.hidden = false;
   }
 
-  const style = mode === 'ceramic' ? finishes[config.finish] : {
-    color: mode === 'tray' ? [0.42, 0.52, 0.56] : [0.36, 0.48, 0.37], sheen: 0,
-  };
-  preview?.setMesh(mesh, style.color, style.sheen);
-  download.disabled = !mesh;
+  updatePreview();
+  download.disabled = match.disabled = !mesh;
+  presets.setValid(Boolean(mesh));
   message.textContent = preview
     ? 'Adjust the settings to update the preview.'
     : '3D preview requires WebGL. STL export is still available.';
@@ -109,15 +146,14 @@ function refresh() {
     dimensions.textContent = '';
     return;
   }
-  const [width, length, height] = mesh.bounds.map(value => numberFormat.format(value));
-  dimensions.textContent = round
-    ? 'Ø ' + width + ' × ' + height + ' mm'
-    : width + ' × ' + length + ' × ' + height + ' mm';
+  dimensions.textContent = (companion ? editors[mode].title + ' · ' : '') + sizeLabel(mesh.bounds, round);
   dimensions.title = 'Overall dimensions';
 }
 
 function scheduleRefresh() {
-  download.disabled = true;
+  download.disabled = match.disabled = true;
+  presets.setValid(false);
+  presets.edited();
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(refresh);
 }
@@ -198,22 +234,19 @@ function makeControl(key, definition) {
     scheduleRefresh();
   });
   number.addEventListener('input', () => {
-    config[key] = number.valueAsNumber;
+    config[key] = Math.round(number.valueAsNumber * 100) / 100;
     if (Number.isFinite(config[key])) slider.value = config[key];
     scheduleRefresh();
   });
   number.addEventListener('change', () => {
-    if (Number.isFinite(config[key])) {
-      config[key] = Math.round(config[key] * 100) / 100;
-      number.value = config[key];
-      scheduleRefresh();
-    }
+    if (Number.isFinite(config[key])) number.value = config[key];
   });
   return row;
 }
 
 function showDesign(moveFocus = true) {
   cancelAnimationFrame(frame);
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   const requested = location.hash.slice(1);
   mode = Object.hasOwn(editors, requested) ? requested : undefined;
   menu.hidden = Boolean(mode);
@@ -227,6 +260,32 @@ function showDesign(moveFocus = true) {
   const type = editors[mode];
   config = states.get(mode);
   title.textContent = type.title;
+  match.hidden = mode === 'drainage';
+  match.textContent = mode === 'tray' ? 'Match a pot' : 'Match a tray';
+  companion = undefined;
+  if (pairedPot && (mode === pairedPot || mode === 'tray')) {
+    const id = mode === 'tray' ? pairedPot : 'tray';
+    companion = { id };
+    try {
+      companion.mesh = editors[id].build(states.get(id));
+    } catch {
+      // An unfinished edit in the other part must not block this one.
+    }
+    switchPart.href = '#' + id;
+    switchPart.textContent = 'Edit ' + editors[id].title.toLowerCase() + ' →';
+    together.disabled = !companion.mesh || !preview;
+  }
+  pair.hidden = !companion;
+  document.querySelector('#download-part').textContent = companion ? (mode === 'tray' ? 'tray ' : 'pot ') : '';
+  presets.load(mode, config, type.defaults);
+  settingsPanel.scrollTop = 0;
+  preview?.setView(type.view ?? 'orbit');
+  loadControls();
+  if (moveFocus) title.focus();
+}
+
+function loadControls() {
+  const type = editors[mode];
   form.elements.shape.value = config.shape;
   shapeOptions.hidden = Boolean(type.roundOnly);
   controls.clear();
@@ -252,9 +311,7 @@ function showDesign(moveFocus = true) {
   spacerFieldset.hidden = true;
   finishOptions.hidden = mode !== 'ceramic';
   if (mode === 'ceramic') finish.value = config.finish;
-  preview?.setView(editors[mode].view ?? 'orbit');
   refresh();
-  if (moveFocus) title.focus();
 }
 
 form.addEventListener('submit', event => event.preventDefault());
@@ -267,11 +324,9 @@ form.addEventListener('change', event => {
 
 document.querySelector('#reset').addEventListener('click', () => {
   Object.assign(config, editors[mode].defaults);
-  form.elements.shape.value = config.shape;
-  if (mode === 'ceramic') finish.value = config.finish;
-  for (const [key, { slider, number }] of controls) slider.value = number.value = config[key];
+  presets.edited();
   preview?.setView(editors[mode].view ?? 'orbit');
-  scheduleRefresh();
+  loadControls();
 });
 
 for (const button of cameraButtons) {
@@ -279,6 +334,85 @@ for (const button of cameraButtons) {
 }
 document.querySelector('#zoom-in').addEventListener('click', () => preview?.zoomBy(1.16));
 document.querySelector('#zoom-out').addEventListener('click', () => preview?.zoomBy(1 / 1.16));
+
+const matchDialog = document.querySelector('#match-dialog');
+const potType = document.querySelector('#pot-type');
+const matchPreset = document.querySelector('#match-preset');
+const gapInput = document.querySelector('#gap');
+const result = document.querySelector('#match-result');
+const applyMatch = document.querySelector('#apply-match');
+let target;
+let candidate;
+let lastGap = 3;
+
+function calculateMatch() {
+  applyMatch.disabled = true;
+  result.classList.add('warning');
+  const gap = gapInput.valueAsNumber;
+  if (!gapInput.validity.valid) {
+    result.textContent = 'Enter a gap from 0 to 200 mm with up to two decimals.';
+    return;
+  }
+  try {
+    const type = editors[target];
+    const start = matchPreset.value
+      ? presetConfig(target, matchPreset.value, type.defaults, type.defaults)
+      : states.get(target);
+    candidate = target === 'tray' ? matchTray(config, start, gap) : matchPot(config, start, gap);
+    const built = type.build(candidate);
+    result.textContent = type.title + ' · ' + sizeLabel(built.bounds, candidate.shape === 'round');
+    result.classList.remove('warning');
+    applyMatch.disabled = false;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
+
+function selectTarget() {
+  target = mode === 'tray' ? potType.value : 'tray';
+  presetOptions(matchPreset, target, true);
+  calculateMatch();
+  // Only choose a fallback when opening the dialog or changing pot type.
+  // Keep explicit preset and gap edits intact, even if they cannot fit.
+  if (applyMatch.disabled && gapInput.validity.valid) {
+    matchPreset.value = 'defaults';
+    calculateMatch();
+    if (applyMatch.disabled && target !== 'tray') {
+      matchPreset.value = target === 'ceramic' ? 'style:Small straight pot' : 'style:Flush rim';
+      calculateMatch();
+    }
+  }
+}
+
+match.addEventListener('click', () => {
+  gapInput.value = lastGap;
+  document.querySelector('#match-title').textContent = match.textContent;
+  document.querySelector('#pot-kind').hidden = mode !== 'tray';
+  if (pairedPot) potType.value = pairedPot;
+  applyMatch.textContent = mode === 'tray' ? 'Open pot' : 'Open tray';
+  document.querySelector('#match-note').textContent = mode === 'tray'
+    ? 'Opening the pot replaces its current design. You can resize it without changing the tray.'
+    : 'Opening the tray replaces its current design. You can resize it without changing the pot.';
+  selectTarget();
+  matchDialog.showModal();
+});
+potType.addEventListener('change', selectTarget);
+matchPreset.addEventListener('change', calculateMatch);
+gapInput.addEventListener('input', calculateMatch);
+document.querySelector('#match-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (applyMatch.disabled) return;
+  lastGap = gapInput.valueAsNumber;
+  states.set(target, candidate);
+  pairedPot = mode === 'tray' ? target : mode;
+  together.checked = true;
+  matchDialog.close();
+  location.hash = target;
+});
+together.addEventListener('change', updatePreview);
+for (const cancel of document.querySelectorAll('[data-cancel]')) {
+  cancel.addEventListener('click', () => cancel.closest('dialog').close());
+}
 
 download.addEventListener('click', () => {
   if (!mesh) return;

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=4">
+  <link rel="stylesheet" href="./studio.css?v=5">
 </head>
 <body>
   <header class="masthead">
     <a href="#" class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</a>
-    <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download STL</button>
+    <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download <span id="download-part"></span>STL</button>
   </header>
   <main>
     <section id="menu" class="design-menu" aria-labelledby="menu-title">
@@ -45,8 +45,11 @@
     </section>
     <section id="editor" aria-labelledby="editor-title" hidden>
       <header class="intro">
-        <a class="back-link" href="#">← All designs</a>
-        <h1 id="editor-title" tabindex="-1"></h1>
+        <div>
+          <a class="back-link" href="#">← All designs</a>
+          <h1 id="editor-title" tabindex="-1"></h1>
+        </div>
+        <button class="secondary" type="button" id="match" aria-haspopup="dialog"></button>
       </header>
       <div class="workspace">
         <section class="preview-panel" aria-labelledby="preview-title">
@@ -66,6 +69,11 @@
               <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
             </div>
           </div>
+          <div id="pair" hidden>
+            <label><input type="checkbox" id="together" checked> Show both</label>
+            <span id="clearance" role="status"></span>
+            <a id="switch-part"></a>
+          </div>
           <div class="preview-foot">
             <span id="dimensions"></span>
             <span class="interaction-hint">Drag to rotate · Scroll to zoom</span>
@@ -78,6 +86,15 @@
             <button type="button" class="reset" id="reset">Reset</button>
           </div>
           <form id="settings" novalidate>
+            <fieldset id="presets">
+              <legend>Preset</legend>
+              <div class="preset-row">
+                <select id="preset" aria-label="Design preset"></select>
+                <button type="button" id="save" class="secondary" aria-haspopup="dialog">Save as…</button>
+              </div>
+              <button type="button" id="delete" class="reset" hidden>Delete preset</button>
+              <p class="setting-hint" id="storage-error" role="status" hidden>Browser storage is unavailable. Presets cannot be saved.</p>
+            </fieldset>
             <fieldset id="shape-options">
               <legend>Shape</legend>
               <div class="shape-options">
@@ -108,6 +125,40 @@
       </div>
     </section>
   </main>
+  <dialog id="match-dialog" aria-labelledby="match-title">
+    <form id="match-form">
+      <h2 id="match-title"></h2>
+      <label id="pot-kind">Pot style
+        <select id="pot-type">
+          <option value="air-pruning">Air-pruning pot</option>
+          <option value="ceramic">Ceramic-style pot</option>
+        </select>
+      </label>
+      <label>Start from <select id="match-preset"></select></label>
+      <label>Gap per side (mm)
+        <input type="number" id="gap" required min="0" max="200" step="0.01" value="3" inputmode="decimal">
+      </label>
+      <p>Measured from the widest rim to the inside of the tray, including at rounded corners.</p>
+      <div id="match-result" role="status"></div>
+      <p id="match-note"></p>
+      <div class="actions">
+        <button type="button" class="reset" data-cancel>Cancel</button>
+        <button type="submit" class="download" id="apply-match"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form id="save-form">
+      <h2 id="save-title">Save preset</h2>
+      <p>Save all settings, including dimensions, in this browser.</p>
+      <label>Preset name <input id="preset-name" required maxlength="60" autocomplete="off" autofocus></label>
+      <p id="save-note" role="status"></p>
+      <div class="actions">
+        <button type="button" class="reset" data-cancel>Cancel</button>
+        <button type="submit" class="download" id="save-preset">Save preset</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="./studio.mjs"></script>
 </body>
 </html>

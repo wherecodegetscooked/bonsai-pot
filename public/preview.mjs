@@ -3,11 +3,11 @@ const vertexSource = `
   attribute vec3 normal;
   uniform mediump vec3 toward;
   uniform vec3 right, up, scale;
-  uniform float center;
+  uniform float center, lift;
   varying mediump vec3 surfaceNormal, world;
 
   void main() {
-    vec3 p = position - vec3(0.0, 0.0, center);
+    vec3 p = position + vec3(0.0, 0.0, lift - center);
     vec3 view = vec3(dot(p, right), dot(p, up), -dot(p, toward));
     gl_Position = vec4(view * scale, 1.0);
     world = position;
@@ -83,24 +83,24 @@ export function createPreview(canvas, viewChanged) {
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const meshBuffer = gl.createBuffer();
+  const companionBuffer = gl.createBuffer();
   const gridBuffer = gl.createBuffer();
   const position = gl.getAttribLocation(program, 'position');
   const normal = gl.getAttribLocation(program, 'normal');
   gl.enableVertexAttribArray(position);
   gl.enableVertexAttribArray(normal);
   const uniforms = Object.fromEntries(
-    ['right', 'up', 'toward', 'scale', 'center', 'grid', 'gridSize', 'finish', 'sheen']
+    ['right', 'up', 'toward', 'scale', 'center', 'lift', 'grid', 'gridSize', 'finish', 'sheen']
       .map(name => [name, gl.getUniformLocation(program, name)]),
   );
 
   let [azimuth, elevation] = views.orbit;
   let zoom = 1;
   let bounds = [1, 1, 1];
-  let vertexCount = 0;
   let gridCount = 0;
   let pointer;
-  let finish = [0.36, 0.48, 0.37];
-  let sheen = 0;
+  let current;
+  let companion;
 
   function drawBuffer(buffer, type, count) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -120,7 +120,7 @@ export function createPreview(canvas, viewChanged) {
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!vertexCount) return;
+    if (!current) return;
 
     const ca = Math.cos(azimuth);
     const sa = Math.sin(azimuth);
@@ -139,14 +139,21 @@ export function createPreview(canvas, viewChanged) {
     gl.uniform3f(uniforms.scale, fit * zoom / aspect, fit * zoom, 0.9 / size);
     gl.uniform1f(uniforms.center, bounds[2] / 2);
     gl.uniform1f(uniforms.gridSize, size);
+    gl.uniform1f(uniforms.lift, 0);
     gl.uniform1i(uniforms.grid, 1);
     gl.depthMask(false);
     drawBuffer(gridBuffer, gl.LINES, gridCount);
     gl.depthMask(true);
     gl.uniform1i(uniforms.grid, 0);
-    gl.uniform3fv(uniforms.finish, finish);
-    gl.uniform1f(uniforms.sheen, sheen);
-    drawBuffer(meshBuffer, gl.TRIANGLES, vertexCount);
+    drawPart(current, meshBuffer);
+    if (companion) drawPart(companion, companionBuffer);
+  }
+
+  function drawPart(part, buffer) {
+    gl.uniform1f(uniforms.lift, part.lift);
+    gl.uniform3fv(uniforms.finish, part.color);
+    gl.uniform1f(uniforms.sheen, part.sheen);
+    drawBuffer(buffer, gl.TRIANGLES, part.mesh.vertices.length / 6);
   }
 
   function zoomBy(amount) {
@@ -190,14 +197,20 @@ export function createPreview(canvas, viewChanged) {
   new ResizeObserver(draw).observe(canvas);
 
   return {
-    setMesh(mesh, color, gloss = 0) {
-      if (color) finish = color;
-      sheen = gloss;
-      vertexCount = mesh ? mesh.vertices.length / 6 : 0;
-      if (mesh) {
-        bounds = mesh.bounds;
+    setParts(part, other) {
+      current = part;
+      if (other && other.mesh !== companion?.mesh) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, companionBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, other.mesh.vertices, gl.STATIC_DRAW);
+      }
+      companion = other;
+      if (part) {
+        bounds = part.mesh.bounds.map((value, i) => Math.max(
+          value + (i === 2 ? part.lift : 0),
+          other ? other.mesh.bounds[i] + (i === 2 ? other.lift : 0) : 0,
+        ));
         gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, part.mesh.vertices, gl.STATIC_DRAW);
         const grid = gridVertices(Math.hypot(...bounds), bounds[2]);
         gridCount = grid.length / 6;
         gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);

@@ -49,7 +49,7 @@ button:disabled { cursor: default; opacity: .55; }
   font-weight: 650;
 }
 .download:hover:not(:disabled) { background: #273e2d; }
-.download span { margin-right: 5px; }
+.download span[aria-hidden] { margin-right: 5px; }
 
 main { max-width: 1360px; margin: 0 auto; padding: 30px 24px 32px; }
 .intro { margin-bottom: 22px; }
@@ -276,7 +276,7 @@ form{padding:18px 20px 24px}
 fieldset+fieldset,#parameter-groups,#finish-options,#spacer-positions{margin-top:22px}
 legend{font-size:.82rem;margin-bottom:10px}
 .controls{gap:9px}
-.control{grid-template-columns: minmax(88px,105px) minmax(0,1fr) 72px;gap:10px}
+.control{grid-template-columns: minmax(88px,105px) minmax(0,1fr) 82px;gap:10px}
 .value{height:34px;background:#f8f7f2;border-radius:7px}
 .control input[type=range]{accent-color:#49664e}
 .shape-options label{min-height:44px;border-radius:9px}
@@ -345,3 +345,88 @@ body:has(#menu:not([hidden])) .brand-mark{filter:brightness(0) invert(1)}
 @media(max-width:740px){#menu{padding-top:88px;padding-bottom:50px}#menu .hero-photo{background-position:60% center}#menu .hero-photo::after{background:linear-gradient(90deg,#101d16db,#101d1655)}#menu .design-option{padding-block:16px}}
 @media(max-height:550px){#menu{padding-top:82px;padding-bottom:36px}#menu-title{margin-bottom:12px;font-size:2rem}#menu .design-option{padding-block:9px}}
 @media(min-width:741px) and (min-height:600px){body:has(#editor:not([hidden])){height:100vh;height:100svh;overflow:hidden;display:flex;flex-direction:column}body:has(#editor:not([hidden])) main{flex:1;min-height:0}#editor{height:100%;display:flex;flex-direction:column}#editor .intro{padding:14px var(--gutter)}#editor .back-link{margin-bottom:5px}#editor .workspace{flex:1;min-height:0}#editor .preview-panel{height:100%;position:static;display:flex;flex-direction:column}#editor .stage{flex:1;height:auto;min-height:0}#editor .settings-panel{height:100%;min-height:0;overflow-y:auto}}
+
+/* Matching parts and saved designs */
+#editor .intro, #pair, .preset-row, .actions, dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.secondary, #preset, dialog input, dialog select {
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: .82rem;
+  color: var(--green);
+  background: var(--panel);
+  border: 1px solid #bbc5b8;
+  border-radius: 2px;
+}
+.secondary {
+  background: transparent;
+  border-color: var(--green);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.secondary:hover:not(:disabled) { background: var(--pale); }
+#match { padding: 11px 18px; }
+#match-result { text-wrap: balance; }
+#preset { flex: 1; }
+#delete { padding: 8px 0 0; }
+#storage-error { margin-top: 6px; }
+#pair {
+  padding: 13px clamp(20px, 3vw, 48px);
+  font-size: .81rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  background: var(--pale);
+}
+#pair label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+#together { accent-color: var(--green); margin: 0; width: 16px; height: 16px; }
+#switch-part { color: var(--green); font-weight: 650; text-underline-offset: 3px; }
+#clearance { font-variant-numeric: tabular-nums; }
+.warning { color: #963d27; }
+dialog {
+  width: min(425px, 92vw);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  padding: 0;
+  box-shadow: 0 20px 80px #10201640;
+}
+dialog::backdrop { background: #1a2b2290; }
+dialog form { display: grid; gap: 18px; padding: clamp(18px, 5vw, 30px); }
+dialog h2 { font: 2rem/1.1 Georgia, serif; letter-spacing: -.045em; }
+dialog label { font-size: .85rem; font-weight: 600; }
+dialog p { font-size: .8rem; color: var(--muted); line-height: 1.55; }
+dialog select, dialog input { width: 57%; font-weight: 400; }
+#gap { width: 86px; }
+#match-result {
+  background: var(--pale);
+  padding: 14px;
+  font-size: .88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#match-result.warning { background: #f9ede8; }
+#save-note:empty { display: none; }
+.actions { justify-content: flex-end; gap: 22px; }
+@media (max-width: 740px) {
+  #editor .intro { padding-block: 15px; }
+  #editor .back-link { margin-bottom: 5px; }
+  #match { padding: 9px; }
+  #editor-title { font-size: 1.65rem; }
+  #editor .stage { height: clamp(250px, 44svh, 420px); min-height: 0; }
+  .preview-foot, .preview-bar { padding-block: 10px; }
+  .masthead { padding-inline: 15px; }
+  .brand { font-size: 1.06rem; }
+  #download { font-size: .8rem; padding: 8px 10px; }
+}
+@media (max-width: 400px) {
+  body:has(#editor:not([hidden])) .brand-mark { display: none; }
+  .masthead { gap: 6px; }
+  #download span[aria-hidden] { display: none; }
+  .preview-bar h2 { font-size: .7rem; }
+  .view-options button { padding-inline: 8px; }
+}

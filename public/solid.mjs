@@ -16,6 +16,9 @@ export const solidDefaults = {
 export const solidSettings = {
   tray: {
     ...settings,
+    diameter: ['Diameter', 35, 450, 1],
+    width: ['Width', 35, 450, 1],
+    length: ['Length', 35, 450, 1],
     height: ['Wall height', 3, 65, 0.5],
     corner: ['Corner radius', 0, 60, 0.5],
     spacers: ['Spacer count', 0, 12, 1, ''],
