@@ -1,9 +1,13 @@
+import { decorated, decorationDefaults, decorationSettings, engraveWall } from './decoration.mjs';
+
 export const defaults = {
+  ...decorationDefaults,
   shape: 'round', diameter: 150, width: 160, length: 110, height: 70,
   cell: 9, bar: 2.4, wall: 2.4, base: 2.4, rim: 4, lip: 3,
 };
 
 export const settings = {
+  ...decorationSettings,
   diameter: ['Diameter', 35, 350, 1],
   width: ['Width', 35, 350, 1],
   length: ['Length', 35, 350, 1],
@@ -379,6 +383,11 @@ export function potMesh(config) {
   const firstMeshRow = lower > base ? 2 : 1;
   const topBand = levels.length - 2;
   const offsets = lip > 0 ? [0, wall, wall + lip] : [0, wall];
+  const carveRim = decorated(config);
+  if (carveRim) {
+    const rings = [upper, height].map(z => edges.map(([a]) => point(a, z, wall + lip)));
+    engraveWall(rings, config, triangle);
+  }
 
   function solid(layer, band, edge) {
     if (layer < 0 || layer >= offsets.length - 1 || band < 0 || band > topBand) return false;
@@ -399,7 +408,9 @@ export function potMesh(config) {
         if (!solid(layer, band - 1, edge)) quad(bottom[3], bottom[2], bottom[1], bottom[0]);
         if (!solid(layer, band + 1, edge)) quad(...top);
         if (!solid(layer, band, previous)) quad(bottom[0], bottom[1], top[1], top[0]);
-        if (!solid(layer + 1, band, edge)) quad(bottom[1], bottom[2], top[2], top[1]);
+        if (!solid(layer + 1, band, edge) && !(carveRim && band === topBand)) {
+          quad(bottom[1], bottom[2], top[2], top[1]);
+        }
         if (!solid(layer, band, next)) quad(bottom[2], bottom[3], top[3], top[2]);
         if (band > 0 && !solid(layer - 1, band, edge)) quad(bottom[3], bottom[0], top[0], top[3]);
       });

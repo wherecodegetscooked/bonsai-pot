@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=5">
+  <link rel="stylesheet" href="./studio.css?v=6">
 </head>
 <body>
   <header class="masthead">
     <a href="#" class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</a>
+    <button type="button" id="projects" aria-haspopup="dialog">Projects</button>
     <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download <span id="download-part"></span>STL</button>
   </header>
   <main>
@@ -73,10 +74,12 @@
             <label><input type="checkbox" id="together" checked> Show both</label>
             <span id="clearance" role="status"></span>
             <a id="switch-part"></a>
+            <button id="zip" type="button" class="secondary">Download set · ZIP</button>
           </div>
           <div class="preview-foot">
             <span id="dimensions"></span>
-            <span class="interaction-hint">Drag to rotate · Scroll to zoom</span>
+            <span id="soil" title="Estimated pot capacity to the rim, before roots and settling"></span>
+            <button id="printer" type="button" aria-haspopup="dialog">Set printer size</button>
           </div>
         </section>
 
@@ -103,6 +106,22 @@
               </div>
             </fieldset>
             <div id="parameter-groups"></div>
+            <fieldset id="decoration">
+              <legend>Engraving</legend>
+              <p id="engraving-hint" class="setting-hint"></p>
+              <label class="finish-label">Pattern
+                <select id="pattern">
+                  <option value="plain">None</option>
+                  <option value="flutes">Flutes</option>
+                  <option value="waves">Waves</option>
+                  <option value="diamonds">Diamonds</option>
+                </select>
+              </label>
+              <label class="finish-label">Lettering
+                <input type="text" id="lettering" placeholder="Optional text" maxlength="24" autocomplete="off">
+              </label>
+              <div id="engraving-controls" class="controls"></div>
+            </fieldset>
             <fieldset id="spacer-positions" hidden>
               <legend>Spacer positions</legend>
               <p class="setting-hint">X and Y are measured in mm from the tray centre. Use Top view to check the layout.</p>
@@ -125,6 +144,35 @@
       </div>
     </section>
   </main>
+  <dialog id="printer-dialog" aria-labelledby="printer-title">
+    <form id="printer-form">
+      <h2 id="printer-title">Printer size</h2>
+      <p>Enter the usable build volume in millimetres. Each part is checked separately, upright and turned 90° on the bed.</p>
+      <label>Width (X) <input type="number" name="x" min="1" step="any" required></label>
+      <label>Length (Y) <input type="number" name="y" min="1" step="any" required></label>
+      <label>Height (Z) <input type="number" name="z" min="1" step="any" required></label>
+      <div class="actions">
+        <button type="button" class="reset" id="forget-printer">Clear</button>
+        <button type="button" class="reset" data-cancel>Cancel</button>
+        <button type="submit" class="download">Check fit</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="library" aria-labelledby="library-title">
+    <form id="library-form">
+      <div class="library-heading">
+        <h2 id="library-title">Projects</h2>
+        <button type="button" class="reset" data-cancel>Close</button>
+      </div>
+      <p id="project-hint"></p>
+      <div id="project-save">
+        <input id="project-name" aria-label="Project name" placeholder="Project name" maxlength="60" autocomplete="off" required>
+        <button type="submit" class="download" id="save-project">Save project</button>
+      </div>
+      <p id="library-message" role="status"></p>
+      <div id="project-list"></div>
+    </form>
+  </dialog>
   <dialog id="match-dialog" aria-labelledby="match-title">
     <form id="match-form">
       <h2 id="match-title"></h2>
@@ -140,6 +188,7 @@
       </label>
       <p>Measured from the widest rim to the inside of the tray, including at rounded corners.</p>
       <div id="match-result" role="status"></div>
+      <p id="match-fit" hidden></p>
       <p id="match-note"></p>
       <div class="actions">
         <button type="button" class="reset" data-cancel>Cancel</button>

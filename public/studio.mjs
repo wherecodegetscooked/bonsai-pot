@@ -4,6 +4,9 @@ import { drainageScreen, screenDefaults, screenSettings } from './drainage.mjs';
 import { createPreview } from './preview.mjs';
 import { matchPot, matchTray, rimClearance } from './matching.mjs';
 import { setupPresets, presetOptions, presetConfig } from './presets.mjs';
+import { bedFit, soilLitres, zipFiles } from './print.mjs';
+import { setupLibrary, outlineThumbnail } from './projects.mjs';
+import { maxCutDepth } from './decoration.mjs';
 
 const menu = document.querySelector('#menu');
 const editor = document.querySelector('#editor');
@@ -29,6 +32,11 @@ const clearance = document.querySelector('#clearance');
 const switchPart = document.querySelector('#switch-part');
 const settingsPanel = document.querySelector('.settings-panel');
 const presets = setupPresets(loadControls);
+const zip = document.querySelector('#zip');
+const soil = document.querySelector('#soil');
+const printer = document.querySelector('#printer');
+const pattern = document.querySelector('#pattern');
+const lettering = document.querySelector('#lettering');
 
 const dimensionKeys = ['diameter', 'width', 'length', 'height'];
 const editors = {
@@ -92,8 +100,8 @@ function part(id, mesh, lift) {
   return { mesh, lift: id === 'tray' ? 0 : lift, ...style };
 }
 
-function updatePreview() {
-  const both = companion?.mesh && mesh && together.checked;
+function updatePreview(showBoth = together.checked) {
+  const both = companion?.mesh && mesh && showBoth;
   const tray = states.get('tray');
   const lift = both ? tray.base + (tray.spacers ? tray.spacerHeight : 0) : 0;
   preview?.setParts(mesh && part(mode, mesh, lift), both && part(companion.id, companion.mesh, lift));
@@ -125,6 +133,18 @@ function refresh() {
     for (const key of ['drainCell', 'drainBar']) controls.get(key).row.hidden = config.drain === 0;
   }
   if (mode === 'tray') updateSpacers();
+  if (mode !== 'drainage') {
+    const plain = config.pattern === 'plain';
+    const text = config.lettering.trim();
+    const cut = controls.get('depth');
+    cut.row.hidden = plain && !text;
+    if (Number.isFinite(config.wall)) {
+      cut.slider.max = cut.number.max = maxCutDepth(config.wall);
+      if (Number.isFinite(config.depth)) cut.slider.value = config.depth;
+    }
+    controls.get('spacing').row.hidden = plain;
+    controls.get('textHeight').row.hidden = !text;
+  }
 
   try {
     mesh = editors[mode].build(config);
@@ -137,10 +157,10 @@ function refresh() {
 
   updatePreview();
   download.disabled = match.disabled = !mesh;
+  zip.disabled = !mesh || !companion?.mesh;
+  updatePrintInfo();
   presets.setValid(Boolean(mesh));
-  message.textContent = preview
-    ? 'Adjust the settings to update the preview.'
-    : '3D preview requires WebGL. STL export is still available.';
+  message.textContent = mesh ? '3D preview requires WebGL. STL export is still available.' : validation.textContent;
   message.hidden = Boolean(preview && mesh);
   if (!mesh) {
     dimensions.textContent = '';
@@ -151,7 +171,7 @@ function refresh() {
 }
 
 function scheduleRefresh() {
-  download.disabled = match.disabled = true;
+  download.disabled = match.disabled = zip.disabled = true;
   presets.setValid(false);
   presets.edited();
   cancelAnimationFrame(frame);
@@ -311,9 +331,28 @@ function loadControls() {
   spacerFieldset.hidden = true;
   finishOptions.hidden = mode !== 'ceramic';
   if (mode === 'ceramic') finish.value = config.finish;
+  document.querySelector('#decoration').hidden = mode === 'drainage';
+  if (mode !== 'drainage') {
+    pattern.value = config.pattern;
+    lettering.value = config.lettering;
+    document.querySelector('#engraving-hint').textContent = (mode === 'air-pruning'
+      ? 'Carved into the top rim. Increase rim depth for larger letters.'
+      : 'Carved into the outer wall.') + ' Use Front view to check the lettering.';
+    document.querySelector('#engraving-controls').replaceChildren(
+      ...['spacing', 'textHeight', 'depth'].map(key => makeControl(key, type.settings[key])),
+    );
+  }
   refresh();
 }
 
+pattern.addEventListener('change', () => {
+  config.pattern = pattern.value;
+  scheduleRefresh();
+});
+lettering.addEventListener('input', () => {
+  config.lettering = lettering.value;
+  scheduleRefresh();
+});
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('change', event => {
   if (event.target.name === 'shape') config.shape = event.target.value;
@@ -340,6 +379,7 @@ const potType = document.querySelector('#pot-type');
 const matchPreset = document.querySelector('#match-preset');
 const gapInput = document.querySelector('#gap');
 const result = document.querySelector('#match-result');
+const matchFit = document.querySelector('#match-fit');
 const applyMatch = document.querySelector('#apply-match');
 let target;
 let candidate;
@@ -347,6 +387,7 @@ let lastGap = 3;
 
 function calculateMatch() {
   applyMatch.disabled = true;
+  matchFit.hidden = true;
   result.classList.add('warning');
   const gap = gapInput.valueAsNumber;
   if (!gapInput.validity.valid) {
@@ -360,6 +401,12 @@ function calculateMatch() {
       : states.get(target);
     candidate = target === 'tray' ? matchTray(config, start, gap) : matchPot(config, start, gap);
     const built = type.build(candidate);
+    if (bed) {
+      const fit = bedFit(built.bounds, bed);
+      matchFit.classList.toggle('warning', fit.startsWith('too'));
+      matchFit.textContent = (target === 'tray' ? 'Tray ' : 'Pot ') + fit + ' · ' + bed.join(' × ') + ' mm printer';
+      matchFit.hidden = false;
+    }
     result.textContent = type.title + ' · ' + sizeLabel(built.bounds, candidate.shape === 'round');
     result.classList.remove('warning');
     applyMatch.disabled = false;
@@ -409,23 +456,133 @@ document.querySelector('#match-form').addEventListener('submit', event => {
   matchDialog.close();
   location.hash = target;
 });
-together.addEventListener('change', updatePreview);
+together.addEventListener('change', () => updatePreview());
 for (const cancel of document.querySelectorAll('[data-cancel]')) {
   cancel.addEventListener('click', () => cancel.closest('dialog').close());
 }
 
-download.addEventListener('click', () => {
-  if (!mesh) return;
-  const blob = new Blob([binaryStl(mesh.vertices)], { type: 'model/stl' });
+function stlFile(id, model) {
+  const state = states.get(id);
+  const footprint = state.shape === 'round' ? 'd' + state.diameter : state.width + 'x' + state.length;
+  const name = editors[id].name + '-' + footprint + 'x' + state.height + 'mm.stl';
+  return { name, data: binaryStl(model.vertices) };
+}
+
+function downloadFile(name, blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  const footprint = config.shape === 'round' ? 'd' + config.diameter : config.width + 'x' + config.length;
-  link.download = editors[mode].name + '-' + footprint + 'x' + config.height + 'mm.stl';
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+download.addEventListener('click', () => {
+  if (!mesh) return;
+  const { name, data } = stlFile(mode, mesh);
+  downloadFile(name, new Blob([data], { type: 'model/stl' }));
+});
+zip.addEventListener('click', () => {
+  if (!mesh || !companion?.mesh) return;
+  downloadFile('bonsai-set.zip', zipFiles([stlFile(mode, mesh), stlFile(companion.id, companion.mesh)]));
+});
+
+const printerDialog = document.querySelector('#printer-dialog');
+const printerForm = document.querySelector('#printer-form');
+const printerInputs = [...printerForm.querySelectorAll('input')];
+const printerKey = 'bonsai-pot-studio.printer.v1';
+let bed;
+try {
+  const saved = JSON.parse(localStorage.getItem(printerKey));
+  if (Array.isArray(saved) && saved.length === 3 && saved.every(n => Number.isFinite(n) && n > 0)) bed = saved;
+} catch {
+  // Printer checks can still run in memory.
+}
+
+function activeParts() {
+  return companion ? [{ id: mode, mesh }, companion] : [{ id: mode, mesh }];
+}
+
+function updatePrintInfo() {
+  const parts = activeParts().filter(item => item.mesh);
+  const pot = parts.find(({ id }) => id === 'ceramic' || id === 'air-pruning');
+  soil.hidden = !pot;
+  if (pot) {
+    const litres = soilLitres(states.get(pot.id));
+    soil.textContent = 'Soil ≈ ' + (litres < 1 ? Math.round(litres * 1000) + ' ml' : numberFormat.format(litres) + ' L');
+  }
+  const checks = bed ? parts.map(({ id, mesh }) => {
+    const label = id === 'tray' ? 'Tray' : id === 'drainage' ? 'Screen' : 'Pot';
+    return label + ' ' + bedFit(mesh.bounds, bed);
+  }) : [];
+  printer.classList.toggle('warning', checks.some(check => check.includes('too ')));
+  printer.textContent = checks.length ? checks.join(' · ') : bed ? 'Printer size' : 'Set printer size';
+  printer.title = bed ? 'Build volume ' + bed.join(' × ') + ' mm · Change printer size' : 'Set printer size';
+}
+
+function setBed(value) {
+  bed = value;
+  try {
+    if (bed) localStorage.setItem(printerKey, JSON.stringify(bed));
+    else localStorage.removeItem(printerKey);
+  } catch {
+    // This browser may disallow storage.
+  }
+  printerDialog.close();
+  updatePrintInfo();
+}
+
+printer.addEventListener('click', () => {
+  printerInputs.forEach((input, i) => input.value = bed?.[i] ?? '');
+  document.querySelector('#forget-printer').hidden = !bed;
+  printerDialog.showModal();
+});
+printerForm.addEventListener('submit', event => {
+  event.preventDefault();
+  setBed(printerInputs.map(input => input.valueAsNumber));
+});
+document.querySelector('#forget-printer').addEventListener('click', () => setBed(undefined));
+
+setupLibrary({
+  current() {
+    if (!mode || !mesh || (companion && !companion.mesh)) return '';
+    return companion ? 'Save this pot and tray together.' : 'Save the current design.';
+  },
+  capture() {
+    const parts = activeParts();
+    let thumbnail;
+    if (preview) {
+      try {
+        updatePreview(true);
+        thumbnail = preview.thumbnail();
+      } finally {
+        updatePreview();
+      }
+    } else {
+      thumbnail = outlineThumbnail(parts.map(({ id, mesh }) => ({
+        bounds: mesh.bounds, shape: states.get(id).shape, color: part(id, mesh, 0).color,
+      })));
+    }
+    const summary = parts.map(({ id, mesh }) => editors[id].title + ' · ' +
+      sizeLabel(mesh.bounds, states.get(id).shape === 'round')).join('\n');
+    return {
+      mode, thumbnail, summary, gap: lastGap,
+      designs: Object.fromEntries(parts.map(({ id }) => [id, states.get(id)])),
+    };
+  },
+  restore(project) {
+    const designs = Object.entries(project.designs);
+    // Validate all saved parts before replacing any work in progress.
+    for (const [id, state] of designs) editors[id].build(state);
+    for (const [id, state] of designs) states.set(id, state);
+    pairedPot = designs.length === 2 ? designs.find(([id]) => id !== 'tray')[0] : undefined;
+    lastGap = project.gap;
+    together.checked = true;
+    if (mode === project.mode) showDesign();
+    else location.hash = project.mode;
+  },
 });
 
 window.addEventListener('hashchange', () => showDesign());

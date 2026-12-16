@@ -109,10 +109,10 @@ export function createPreview(canvas, viewChanged) {
     gl.drawArrays(type, 0, count);
   }
 
-  function draw() {
+  function draw(thumbnail = false) {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-    const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    const width = thumbnail ? 360 : Math.max(1, Math.round(canvas.clientWidth * ratio));
+    const height = thumbnail ? 240 : Math.max(1, Math.round(canvas.clientHeight * ratio));
     if (width !== canvas.width || height !== canvas.height) {
       canvas.width = width;
       canvas.height = height;
@@ -194,9 +194,21 @@ export function createPreview(canvas, viewChanged) {
     event.preventDefault();
   });
 
-  new ResizeObserver(draw).observe(canvas);
+  new ResizeObserver(() => draw()).observe(canvas);
 
   return {
+    thumbnail() {
+      const camera = [azimuth, elevation, zoom];
+      try {
+        [azimuth, elevation] = views.orbit;
+        zoom = 1.15;
+        draw(true);
+        return canvas.toDataURL('image/webp', 0.82);
+      } finally {
+        [azimuth, elevation, zoom] = camera;
+        draw();
+      }
+    },
     setParts(part, other) {
       current = part;
       if (other && other.mesh !== companion?.mesh) {

@@ -1,5 +1,6 @@
 import { defaults, meshBuilder, roundOpenings, settings } from './pot.mjs';
 import { fitsInside, triangulatePlate } from './plate.mjs';
+import { decorated, engraveWall } from './decoration.mjs';
 
 export const solidDefaults = {
   tray: {
@@ -234,15 +235,19 @@ export function solidMesh(type, config) {
     : [[0, 0], [height, 0]];
   let outside = outerBottom;
   let inside = innerBottom;
+  const carveBody = decorated(config);
+  const rings = [distinctOutline(outerBottom)];
   for (const [z, extension] of sections.slice(1)) {
     const outerNext = profile(z, 0, extension);
-    wallStrip(outside, outerNext, true);
+    if (carveBody && z <= bodyTop) rings.push(distinctOutline(outerNext));
+    else wallStrip(outside, outerNext, true);
     outside = outerNext;
     if (z <= base) continue;
     const innerNext = profile(z, wall);
     wallStrip(inside, innerNext, false);
     inside = innerNext;
   }
+  if (carveBody) engraveWall(rings, config, triangle);
 
   for (let i = 0; i < inside.length; i++) {
     const next = (i + 1) % inside.length;

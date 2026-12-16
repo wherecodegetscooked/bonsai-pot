@@ -12,9 +12,21 @@ Choose **Match a tray** in either pot editor, or **Match a pot** in the tray edi
 
 The default gap is 3 mm per side from the widest pot rim to the inside tray wall. Matching accounts for wall thickness and rounded corners. For example, a 150 mm round pot with a 3 mm rim needs a 166.8 mm tray with 2.4 mm walls. Pots have a maximum body size of 350 mm and trays can reach 450 mm. A large tray may leave extra space around a maximum-size pot.
 
-You can change the gap before matching or edit either part independently afterward. **Show both** previews the pieces together. The minimum rim gap updates as you work. It measures horizontal clearance and assumes the pot is centred. Check that any custom spacers support the pot base. Download the active part as an STL, then use the **Edit** link under the preview to switch parts and download the other STL.
+You can change the gap before matching or edit either part independently afterward. **Show both** previews the pieces together. The minimum rim gap updates as you work. It measures horizontal clearance and assumes the pot is centred. Check that any custom spacers support the pot base. Use **Download set · ZIP** to get both STLs, each resting at Z = 0 for slicing. The header download exports just the active part.
 
-## Presets
+## Printing and soil
+
+Use **Set printer size** below the preview to enter the usable width, length and height in mm. The app remembers this setting in your browser. Click the fit result to change or clear it. The check compares each part's full dimensions, including the rim and spacers, against a rectangular print volume in two flat orientations. Allow extra space in your slicer for brims, supports and any excluded areas.
+
+The soil estimate measures the inside of the pot from the base to the rim. It accounts for wall thickness, rounded corners, flare and curvature, treating mesh openings as closed. Roots and space left for watering reduce the amount of soil needed.
+
+## Engraving
+
+Choose flutes, waves or diamonds, add up to 24 characters of lettering, or combine them. The recesses are part of the STL. Ceramic pots and trays use the outside walls. Air-pruning pots use the solid top rim. Use **Front** to inspect the lettering and increase rim depth if needed. Letter height is a maximum and the text scales down to fit. The browser renders the letter shapes using its sans-serif font. Cut depth is limited to half the wall thickness or 3 mm, whichever is smaller. Check fine details at your intended print resolution in the slicer.
+
+## Projects and presets
+
+Open **Projects** in the header to save a named design with a thumbnail. Matched projects include both parts and their independent settings, even when **Show both** is off. You can reopen or delete a project from the editor or launcher. Projects, presets and printer dimensions are local to the current browser and site. Clearing site data removes them.
 
 Built-in styles keep the current diameter or width and length. Try **Straight walls** in the ceramic editor to remove the flare, curve and projecting lip. **Save as…** stores all settings for one design, including its dimensions, in this browser. Select a saved preset to restore or delete it. Using a preset in the matching dialog recalculates its footprint for the other part. Unsaved changes and the active pairing last until the page reloads.
 
