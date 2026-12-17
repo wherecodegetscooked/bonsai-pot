@@ -508,7 +508,9 @@ dialog select, dialog input { width: 57%; font-weight: 400; }
 #flat-settings legend label { cursor: pointer; }
 #flat-print, #slicer-mesh { accent-color: var(--green); width: 16px; height: 16px; margin: 0; }
 .slicer-option { margin-top: 14px; cursor: pointer; font-size: .82rem; font-weight: 650; }
-#slicer-hint { margin: 7px 0 0; }
+#bambu-controls { margin-top: 10px; display: grid; gap: 8px; }
+#bambu-controls p { margin: 0; }
+#bambu-info.warning { color: #963d27; }
 #export-kind button { flex: 1; padding-block: 7px; }
 #joint-info { margin: 7px 0 0; }
 .preview-bar:has(#flat-views:not([hidden])) { flex-wrap: wrap; gap: 6px; }

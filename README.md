@@ -34,9 +34,17 @@ The plate retains the selected base thickness under the groove. The rails extend
 
 Enable **Slicer-generated Mesh** under **Flat Print** to replace the modelled openings with solid panels. The cell size and mesh width settings are hidden and ignored until you switch back. **Download STL → Parts** exports six printable parts. **Modifiers** exports five separate volumes for the base and four walls. The open top frame has no modifier.
 
+#### Bambu Studio project
+
+Set **Infill density** (default 25%, range 1–99%), then choose **Bambu Studio project · 3MF**. Open the file as a project in Bambu Studio and slice all plates. The project uses the Bambu Lab A1 with a 0.4 mm nozzle, the 0.20 mm Standard process, Bambu PLA Basic and a textured PEI plate. Smaller usable dimensions set in the editor constrain the layout. The A1 limit is 256 × 256 × 256 mm. If a part does not fit, the STL downloads remain available.
+
+The six objects have three wall loops and 100% infill. Each of the five attached modifiers uses three wall loops and Rectilinear infill at 0° with the selected density. Top and bottom shell layers and thickness are zero. Infill combination is off. The density affects the project only. The solid preview and STL geometry stay unchanged.
+
+#### Manual STL workflow
+
 1. In Bambu Studio, import a part and its matching `-modifier.stl` together as one multipart object. You can also pair the two files for a complete plate or the flat layout. Keep their shared coordinates, including Z = 0 at the underside of the base.
 2. In the object list, change the type of the `-modifier.stl` volume to **Modifier**. Set the main object to 100% infill for solid borders and joints.
-3. Only on the modifier, set top and bottom shell layers **and** shell thickness to zero. Start with **Rectilinear** sparse infill at 10% density and 0° direction. Adjust the density for the desired spacing.
+3. Only on the modifier, set top and bottom shell layers **and** shell thickness to zero. Start with **Rectilinear** sparse infill at 25% density and 0° direction. Adjust the density for the desired spacing.
 4. Check the sliced preview for open drainage and straight lines alternating by 90° between layers. STL files contain geometry only. Without the modifier settings the panels will print closed.
 
 ## Engraving

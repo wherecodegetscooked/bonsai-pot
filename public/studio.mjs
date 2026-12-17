@@ -1,6 +1,7 @@
 import { binaryStl, defaults, settings } from './pot.mjs';
 import { airPot, flatDefaults, toleranceSetting } from './flat-print.mjs';
 import { fitSummary, flatLayout, planPlates } from './flat-layout.mjs';
+import { bambuPlan, bambuProject } from './bambu.mjs';
 import { solidDefaults, solidMesh, solidSettings, traySpacerPositions } from './solid.mjs';
 import { drainageScreen, screenDefaults, screenSettings } from './drainage.mjs';
 import { createPreview } from './preview.mjs';
@@ -41,6 +42,9 @@ const pattern = document.querySelector('#pattern');
 const lettering = document.querySelector('#lettering');
 const flatPrint = document.querySelector('#flat-print');
 const slicerMesh = document.querySelector('#slicer-mesh');
+const bambuDownload = document.querySelector('#bambu-download');
+const bambuInfo = document.querySelector('#bambu-info');
+let projectPlan;
 const exportParts = document.querySelector('#export-parts');
 const exportModifiers = document.querySelector('#export-modifiers');
 const flatViews = document.querySelector('#flat-views');
@@ -141,7 +145,7 @@ function updateFlatControls() {
   document.querySelector('#joint-controls').hidden = !enabled;
   flatPrint.checked = Boolean(enabled);
   slicerMesh.checked = Boolean(enabled && config.slicerMesh);
-  document.querySelector('#slicer-hint').hidden = !slicerMesh.checked;
+  document.querySelector('#bambu-controls').hidden = !slicerMesh.checked;
   if (mode === 'air-pruning') {
     for (const key of ['cell', 'bar']) controls.get(key).row.hidden = slicerMesh.checked;
   }
@@ -161,6 +165,21 @@ function updateFlatControls() {
 
 function updatePlates() {
   plan = mesh?.parts && planPlates(mesh.parts, bed);
+  projectPlan = undefined;
+  bambuDownload.disabled = true;
+  if (slicerMesh.checked) {
+    bambuInfo.textContent = '';
+    if (mesh?.parts) {
+      try {
+        projectPlan = bambuPlan(mesh.parts, bed, config.infillDensity);
+        bambuInfo.textContent = 'A1 · 0.4 mm nozzle · PLA Basic · ' + fitSummary(projectPlan);
+        bambuDownload.disabled = false;
+      } catch (error) {
+        bambuInfo.textContent = error.message;
+      }
+    }
+    bambuInfo.classList.toggle('warning', !projectPlan);
+  }
   const selected = plateView.value;
   plateView.replaceChildren(new Option('All parts', 'all'));
   if (plan && !plan.oversized.length) {
@@ -250,6 +269,7 @@ function refresh() {
 }
 
 function scheduleRefresh() {
+  bambuDownload.disabled = true;
   download.disabled = match.disabled = zip.disabled = true;
   presets.setValid(false);
   presets.edited();
@@ -392,7 +412,9 @@ function loadControls() {
   parameters.replaceChildren();
   if (mode === 'air-pruning') {
     config.tolerance ??= flatDefaults.tolerance;
+    config.infillDensity ??= flatDefaults.infillDensity;
     document.querySelector('#tolerance-control').replaceChildren(makeControl('tolerance', toleranceSetting));
+    document.querySelector('#infill-control').replaceChildren(makeControl('infillDensity', ['Infill density', 1, 99, 1, '%']));
   }
   for (const [name, keys] of Object.entries(type.groups)) {
     const fieldset = document.createElement('fieldset');
@@ -575,6 +597,13 @@ function downloadStl(model, suffix) {
   downloadFile(name, new Blob([data], { type: 'model/stl' }));
 }
 
+function downloadProject() {
+  if (!projectPlan) return;
+  const { width, length, height } = config;
+  downloadFile(`air-pruning-pot-${width}x${length}x${height}mm-A1-${projectPlan.density}pct.3mf`, bambuProject(projectPlan));
+}
+bambuDownload.addEventListener('click', downloadProject);
+
 function showFlatExport(modifiers = false) {
   const files = document.querySelector('#flat-files');
   const note = document.querySelector('#flat-note');
@@ -605,6 +634,7 @@ function showFlatExport(modifiers = false) {
     entry('All modifiers · ZIP', '5 separate STLs', () => downloadFile('flat-print-modifiers.zip',
       zipFiles(fields.map(p => stlFile(mode, p.modifier, '-' + p.id + '-modifier')))));
   } else {
+    if (projectPlan) entry('Bambu Studio · 3MF', 'A1 · ' + projectPlan.density + '% mesh · ' + fitSummary(projectPlan), downloadProject);
     entry('All parts · ZIP', '6 separate STLs', () =>
       downloadFile(fields.length ? 'flat-print-slicer.zip' : 'flat-print.zip', zipFiles(stlFiles(mode, mesh))));
   }

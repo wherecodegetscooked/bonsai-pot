@@ -1,7 +1,7 @@
 import { checkDensity, lattice, meshBuilder, potMesh, potSizes } from './pot.mjs';
 import { decorated, engraveWall } from './decoration.mjs';
 
-export const flatDefaults = { flatPrint: false, tolerance: 0.2, slicerMesh: false };
+export const flatDefaults = { flatPrint: false, tolerance: 0.2, slicerMesh: false, infillDensity: 25 };
 export const toleranceSetting = ['Tolerance / side', 0, 1, 0.05];
 
 const rail = 1.2;

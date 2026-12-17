@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=8">
+  <link rel="stylesheet" href="./studio.css?v=9">
 </head>
 <body>
   <header class="masthead">
@@ -119,7 +119,12 @@
                 <div class="controls" id="tolerance-control"></div>
                 <p id="joint-info" class="setting-hint"></p>
                 <label class="slicer-option"><input type="checkbox" id="slicer-mesh"> Slicer-generated Mesh</label>
-                <p id="slicer-hint" class="setting-hint" hidden>Panels export solid. Download their modifiers separately to create the grid in your slicer.</p>
+                <div id="bambu-controls" hidden>
+                  <div id="infill-control" class="controls"></div>
+                  <p class="setting-hint">The Bambu Studio project includes five Rectilinear mesh modifiers. The preview and STL panels stay solid.</p>
+                  <button class="secondary" type="button" id="bambu-download" aria-describedby="bambu-info">Bambu Studio project · 3MF</button>
+                  <p class="setting-hint" id="bambu-info" role="status"></p>
+                </div>
               </div>
             </fieldset>
             <div id="parameter-groups"></div>
@@ -172,7 +177,7 @@
         <button type="button" id="export-parts" aria-pressed="true">Parts</button>
         <button type="button" id="export-modifiers" aria-pressed="false">Modifiers</button>
       </div>
-      <p id="modifier-hint" hidden>Import each STL pair together as one multipart object. Set the file ending in “-modifier.stl” to Modifier. Try 100% infill for the main part. For the modifier, try 10% Rectilinear at 0° with both top and bottom shell layers and thickness set to zero.</p>
+      <p id="modifier-hint" hidden>Import each STL pair together as one multipart object. Set the file ending in “-modifier.stl” to Modifier. Use 100% infill for the main part. For the modifier, use Rectilinear at 0° with both top and bottom shell layers and thickness set to zero. The 3MF project applies the settings automatically.</p>
       <div id="flat-files"></div>
     </form>
   </dialog>
