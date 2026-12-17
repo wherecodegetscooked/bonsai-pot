@@ -170,3 +170,93 @@ test('tray matching accounts for the minimum outer rail and engraving', () => {
   near(airPot(pot).bounds[0] + 2 * (tray.wall + 2), tray.width);
   assert.deepEqual(matchPot(tray, pot, 2), pot);
 });
+
+test('slicer mesh is opt-in and ignores hidden grid settings only in rectangular Flat Print', () => {
+  assert.equal(flatDefaults.slicerMesh, false);
+  for (const state of [defaults, { ...config, flatPrint: false }, { ...config, shape: 'round' }]) {
+    assert.deepEqual(airPot({ ...state, slicerMesh: true }), potMesh(state));
+  }
+  const solid = airPot({ ...config, slicerMesh: true });
+  assert.deepEqual(airPot({ ...config, slicerMesh: true, cell: NaN, bar: null }), solid);
+  assert.deepEqual(airPot(config), airPot({ ...config, slicerMesh: false }));
+  assert.throws(() => airPot({ ...config, slicerMesh: true, height: 15, rim: 8 }), /modifier/);
+});
+
+test('five solid sheets and their modifiers preserve the frame, seats and corner clearances', () => {
+  for (const state of [config,
+    { ...config, width: 75.3, length: 125, tolerance: 0.65, wall: 3.4, base: 1.6, rim: 9, lip: 0, pattern: 'waves' },
+    { ...config, width: 35, length: 35, height: 15, cell: 2, wall: 0.8, bar: 0.8, base: 1 },
+  ]) {
+    const original = airPot(state);
+    const solid = airPot({ ...state, slicerMesh: true });
+    assert.deepEqual(solid.bounds, original.bounds);
+    assert.equal(solid.depth, original.depth);
+    assert.deepEqual(solid.parts.at(-1), original.parts.at(-1));
+    assert.equal(solid.parts.filter(p => p.modifier).length, 5);
+    for (const [i, part] of solid.parts.entries()) {
+      const old = original.parts[i];
+      assert.deepEqual(part.bounds, old.bounds);
+      assert.equal(old.modifier, undefined);
+      if (part.id === 'frame') continue;
+      const volume = checkPrint(part);
+      const field = part.modifier;
+      const [w, l, z] = field.bounds;
+      near(checkPrint(field) / (w * l * z), 1);
+      near(z, i === 0 ? state.base : state.wall);
+      for (const x of [0, -w / 2, w / 2]) for (const y of [0, -l / 2, l / 2]) {
+        const hits = levels(part, x, y);
+        assert.equal(hits.length, 2);
+        near(hits[0], 0);
+        near(hits[1], z);
+      }
+      if (i === 0) {
+        const inset = state.wall + (state.tolerance ?? 0.2) + 1.2 + 0.8;
+        near(w, state.width - 2 * inset);
+        near(l, state.length - 2 * inset);
+        for (const side of [-1, 1]) {
+          for (const d of [-state.wall - 0.8, -state.wall / 2, 0.8]) {
+            const x = side * (state.width / 2 + d), y = side * (state.length / 2 + d);
+            assert.deepEqual(levels(part, x, 0), levels(old, x, 0));
+            assert.deepEqual(levels(part, 0, y), levels(old, 0, y));
+          }
+        }
+      } else {
+        near(volume / (part.bounds[0] * part.bounds[1] * z), 1);
+        assert.ok((part.bounds[1] - l) / 2 > solid.depth);
+        assert.ok((part.bounds[0] - w) / 2 > (i <= 2 ? state.wall : 0));
+      }
+    }
+  }
+});
+
+test('plate modifiers follow rotated panel centres and never include the frame', () => {
+  const { parts } = airPot({ ...config, slicerMesh: true, base: 1.6 });
+  const fields = parts.filter(p => p.modifier).map(p => p.modifier);
+  const volume = fields.reduce((sum, f) => sum + checkPrint(f), 0);
+  near(checkPrint(flatLayout(parts).modifier) / volume, 1);
+  for (const bed of [[256, 256, 10], [120, 170, 10]]) {
+    const { plates } = planPlates(parts, bed);
+    let sum = 0;
+    for (const plate of plates) {
+      const { bounds, modifier } = flatLayout(parts, plate);
+      if (plate.every(p => !p.part.modifier)) {
+        assert.equal(modifier, undefined);
+        continue;
+      }
+      sum += checkPrint(modifier);
+      for (const { part, x, y, w, l, turn } of plate) {
+        const cx = x + (w - bounds[0]) / 2, cy = y + (l - bounds[1]) / 2;
+        if (!part.modifier) {
+          assert.deepEqual(levels(modifier, cx, cy), []);
+          continue;
+        }
+        const [a, b, z] = part.modifier.bounds;
+        const [dx, dy] = turn ? [b / 2, a / 2] : [a / 2, b / 2];
+        near(levels(modifier, cx + dx - 0.01, cy + dy - 0.01)[1], z);
+        assert.deepEqual(levels(modifier, cx - dx - 0.01, cy), []);
+        assert.deepEqual(levels(modifier, cx, cy - dy - 0.01), []);
+      }
+    }
+    near(sum / volume, 1);
+  }
+});

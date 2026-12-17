@@ -292,10 +292,11 @@ export function meshBuilder() {
   return { data, triangle, quad };
 }
 
-export function potSizes(config) {
+export function potSizes(config, includeGrid = true) {
   if (config.shape !== 'round' && config.shape !== 'rectangle') throw new Error('Choose a pot shape.');
   const round = config.shape === 'round';
-  const fields = [...(round ? ['diameter'] : ['width', 'length']), 'height', 'cell', 'bar', 'wall', 'base', 'rim', 'lip'];
+  const fields = [...(round ? ['diameter'] : ['width', 'length']), 'height',
+    ...(includeGrid ? ['cell', 'bar'] : []), 'wall', 'base', 'rim', 'lip'];
   const sizes = {};
   for (const field of fields) {
     const [label, min, max] = settings[field];

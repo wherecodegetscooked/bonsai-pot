@@ -1,7 +1,7 @@
 import { checkDensity, lattice, meshBuilder, potMesh, potSizes } from './pot.mjs';
 import { decorated, engraveWall } from './decoration.mjs';
 
-export const flatDefaults = { flatPrint: false, tolerance: 0.2 };
+export const flatDefaults = { flatPrint: false, tolerance: 0.2, slicerMesh: false };
 export const toleranceSetting = ['Tolerance / side', 0, 1, 0.05];
 
 const rail = 1.2;
@@ -22,12 +22,28 @@ function bridge(a, b, quad) {
   });
 }
 
+function solidAxis(span) {
+  return { span, cuts: [] };
+}
+
 function gridAxis(span, { cell, bar }, margin) {
   const strips = lattice(span, cell, bar, margin);
   if (strips.length === 1) {
     throw new Error('Enlarge the pot or reduce the cell size, mesh width or joint depth to fit the Flat Print openings.');
   }
   return { span, cuts: strips.slice(0, -1).map(s => s.end - span / 2) };
+}
+
+// The modifier shares its part's XY centre and starts on the same bed plane.
+// Only the central sheet gets slicer settings, never the rails or wall ends.
+function modifier(width, length, thickness) {
+  if (Math.min(width, length) < 0.4 - 1e-6) {
+    throw new Error('Increase the pot size or reduce rim depth to leave room for the mesh modifier.');
+  }
+  return {
+    bounds: [width, length, thickness],
+    vertices: panel(solidAxis(width), solidAxis(length), thickness),
+  };
 }
 
 // Perforate a plate between z=0 and z=thickness. Its outermost strips
@@ -119,7 +135,8 @@ function topFrame(config, { width, length }, { lip, cap, depth, outer, inner }) 
 
 export function airPot(config) {
   if (config.shape !== 'rectangle' || !config.flatPrint) return potMesh(config);
-  const sizes = potSizes(config);
+  const slicer = config.slicerMesh;
+  const sizes = potSizes(config, !slicer);
   const { width, length, height, wall, base, rim, bar } = sizes;
   const tolerance = config.tolerance ?? flatDefaults.tolerance;
   if (!(Number.isFinite(tolerance) && tolerance >= 0 && tolerance <= 1)) {
@@ -130,10 +147,11 @@ export function airPot(config) {
   const cap = Math.min(2.4, Math.max(1.2, wall / 2));
   const depth = Math.max(3, rim - cap);
   const rise = height - base - cap;
-  const rows = gridAxis(rise, sizes, depth + bar / 2);
+  const rows = slicer ? solidAxis(rise) : gridAxis(rise, sizes, depth + bar / 2);
   // Retain the original drainage pitch and centring. Reserve a solid
   // ledge inside the inner rail, even with a very fine grid.
   const drain = span => {
+    if (slicer) return solidAxis(span);
     const corner = Math.min(wall, (span - 2 * wall - sizes.cell) / 2);
     return gridAxis(span, sizes, wall + Math.max(bar, corner, tolerance + rail + 0.8));
   };
@@ -146,17 +164,24 @@ export function airPot(config) {
       [inner, base], [inner, base + depth], [inner - rail, base + depth],
     ]),
   };
+  if (slicer) {
+    const inset = wall + tolerance + rail + 0.8;
+    plate.modifier = modifier(width - 2 * inset, length - 2 * inset, base);
+  }
   const frame = topFrame(config, sizes, { lip, cap, depth, outer, inner });
 
   // Longer panels own both corners. The other pair fits between their
   // inner faces. Clearance belongs to the grooves, not the butt joints.
   function walls(span, long) {
     const run = long ? span : span - 2 * wall;
-    const columns = gridAxis(run, sizes, bar + (long ? wall : 0));
+    const corner = long ? wall : 0;
+    const columns = slicer ? solidAxis(run) : gridAxis(run, sizes, bar + corner);
     const vertices = panel(columns, rows, wall);
+    const field = slicer ? modifier(run - 2 * (corner + rail), rise - 2 * (depth + rail), wall) : null;
     return [1, 2].map(n => ({
       id: (long ? 'long-' : 'short-') + n, label: (long ? 'Long' : 'Short') + ' wall ' + n,
       vertices, bounds: [run, rise, wall],
+      ...(field && { modifier: field }),
     }));
   }
   const long = walls(Math.max(width, length), true);

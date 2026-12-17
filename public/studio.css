@@ -499,14 +499,17 @@ dialog select, dialog input { width: 57%; font-weight: 400; }
 }
 
 /* Rectangular air-pruning pot only */
-#flat-settings label:has(#flat-print), #flat-views {
+#flat-settings label:has(#flat-print), .slicer-option, #flat-views {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 #flat-settings legend label { cursor: pointer; }
-#flat-print { accent-color: var(--green); width: 16px; height: 16px; margin: 0; }
+#flat-print, #slicer-mesh { accent-color: var(--green); width: 16px; height: 16px; margin: 0; }
+.slicer-option { margin-top: 14px; cursor: pointer; font-size: .82rem; font-weight: 650; }
+#slicer-hint { margin: 7px 0 0; }
+#export-kind button { flex: 1; padding-block: 7px; }
 #joint-info { margin: 7px 0 0; }
 .preview-bar:has(#flat-views:not([hidden])) { flex-wrap: wrap; gap: 6px; }
 #plate-view {

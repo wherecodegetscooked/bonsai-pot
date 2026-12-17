@@ -30,6 +30,15 @@ Print the files as oriented, with both grooves facing up. Insert the two long wa
 
 The plate retains the selected base thickness under the groove. The rails extend outside the body and the top rim widens automatically if needed to enclose the groove and any engraving. Rim depth controls the insertion depth, with a minimum engagement of 3 mm. A solid margin separates the drain openings from the inner rail.
 
+### Slicer-generated Mesh
+
+Enable **Slicer-generated Mesh** under **Flat Print** to replace the modelled openings with solid panels. The cell size and mesh width settings are hidden and ignored until you switch back. **Download STL → Parts** exports six printable parts. **Modifiers** exports five separate volumes for the base and four walls. The open top frame has no modifier.
+
+1. In Bambu Studio, import a part and its matching `-modifier.stl` together as one multipart object. You can also pair the two files for a complete plate or the flat layout. Keep their shared coordinates, including Z = 0 at the underside of the base.
+2. In the object list, change the type of the `-modifier.stl` volume to **Modifier**. Set the main object to 100% infill for solid borders and joints.
+3. Only on the modifier, set top and bottom shell layers **and** shell thickness to zero. Start with **Rectilinear** sparse infill at 10% density and 0° direction. Adjust the density for the desired spacing.
+4. Check the sliced preview for open drainage and straight lines alternating by 90° between layers. STL files contain geometry only. Without the modifier settings the panels will print closed.
+
 ## Engraving
 
 Choose flutes, waves or diamonds, add up to 24 characters of lettering, or combine them. The recesses are part of the STL. Ceramic pots and trays use the outside walls. Air-pruning pots use the solid top rim. Use **Front** to inspect the lettering and increase rim depth if needed. Letter height is a maximum and the text scales down to fit. The browser renders the letter shapes using its sans-serif font. Cut depth is limited to half the wall thickness or 3 mm, whichever is smaller. Check fine details at your intended print resolution in the slicer.

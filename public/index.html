@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=7">
+  <link rel="stylesheet" href="./studio.css?v=8">
 </head>
 <body>
   <header class="masthead">
@@ -118,6 +118,8 @@
               <div id="joint-controls" hidden>
                 <div class="controls" id="tolerance-control"></div>
                 <p id="joint-info" class="setting-hint"></p>
+                <label class="slicer-option"><input type="checkbox" id="slicer-mesh"> Slicer-generated Mesh</label>
+                <p id="slicer-hint" class="setting-hint" hidden>Panels export solid. Download their modifiers separately to create the grid in your slicer.</p>
               </div>
             </fieldset>
             <div id="parameter-groups"></div>
@@ -166,6 +168,11 @@
         <button class="reset">Close</button>
       </div>
       <p id="flat-note"></p>
+      <div id="export-kind" class="view-options" role="group" aria-label="STL type" hidden>
+        <button type="button" id="export-parts" aria-pressed="true">Parts</button>
+        <button type="button" id="export-modifiers" aria-pressed="false">Modifiers</button>
+      </div>
+      <p id="modifier-hint" hidden>Import each STL pair together as one multipart object. Set the file ending in “-modifier.stl” to Modifier. Try 100% infill for the main part. For the modifier, try 10% Rectilinear at 0° with both top and bottom shell layers and thickness set to zero.</p>
       <div id="flat-files"></div>
     </form>
   </dialog>

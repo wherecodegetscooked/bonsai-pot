@@ -40,6 +40,9 @@ const printer = document.querySelector('#printer');
 const pattern = document.querySelector('#pattern');
 const lettering = document.querySelector('#lettering');
 const flatPrint = document.querySelector('#flat-print');
+const slicerMesh = document.querySelector('#slicer-mesh');
+const exportParts = document.querySelector('#export-parts');
+const exportModifiers = document.querySelector('#export-modifiers');
 const flatViews = document.querySelector('#flat-views');
 const assembled = document.querySelector('#assembled');
 const laidOut = document.querySelector('#laid-out');
@@ -137,6 +140,11 @@ function updateFlatControls() {
   document.querySelector('#flat-settings').hidden = !available;
   document.querySelector('#joint-controls').hidden = !enabled;
   flatPrint.checked = Boolean(enabled);
+  slicerMesh.checked = Boolean(enabled && config.slicerMesh);
+  document.querySelector('#slicer-hint').hidden = !slicerMesh.checked;
+  if (mode === 'air-pruning') {
+    for (const key of ['cell', 'bar']) controls.get(key).row.hidden = slicerMesh.checked;
+  }
   if (!enabled && flatView) {
     flatView = false;
     preview?.setView('orbit');
@@ -176,6 +184,10 @@ laidOut.addEventListener('click', () => changeLayout(true));
 plateView.addEventListener('change', () => updatePreview());
 flatPrint.addEventListener('change', () => {
   config.flatPrint = flatPrint.checked;
+  scheduleRefresh();
+});
+slicerMesh.addEventListener('change', () => {
+  config.slicerMesh = slicerMesh.checked;
   scheduleRefresh();
 });
 
@@ -536,6 +548,9 @@ for (const cancel of document.querySelectorAll('[data-cancel]')) {
 function stlFile(id, model, suffix = '') {
   const state = states.get(id);
   const footprint = state.shape === 'round' ? 'd' + state.diameter : state.width + 'x' + state.length;
+  if (id === 'air-pruning' && state.shape === 'rectangle' && state.flatPrint && state.slicerMesh) {
+    suffix = '-slicer' + suffix;
+  }
   const name = editors[id].name + '-' + footprint + 'x' + state.height + 'mm' + suffix + '.stl';
   return { name, data: binaryStl(model.vertices) };
 }
@@ -560,10 +575,15 @@ function downloadStl(model, suffix) {
   downloadFile(name, new Blob([data], { type: 'model/stl' }));
 }
 
-function showFlatExport() {
+function showFlatExport(modifiers = false) {
   const files = document.querySelector('#flat-files');
   const note = document.querySelector('#flat-note');
   const { plates, oversized } = plan;
+  const fields = mesh.parts.filter(p => p.modifier);
+  document.querySelector('#export-kind').hidden = !fields.length;
+  document.querySelector('#modifier-hint').hidden = !modifiers;
+  exportParts.setAttribute('aria-pressed', String(!modifiers));
+  exportModifiers.setAttribute('aria-pressed', String(modifiers));
   files.replaceChildren();
   note.classList.toggle('warning', Boolean(oversized.length));
   note.textContent = oversized.length
@@ -581,19 +601,33 @@ function showFlatExport() {
     button.addEventListener('click', action);
     files.append(button);
   }
-  entry('All parts · ZIP', '6 separate STLs', () => downloadFile('flat-print.zip', zipFiles(stlFiles(mode, mesh))));
-  const all = flatLayout(mesh.parts);
-  entry('All parts · STL', sizeLabel(all.bounds), () => downloadStl(all, '-flat'));
-  if (!oversized.length) plates.forEach((plate, i) => {
-    const label = 'Plate ' + (i + 1);
-    entry(label + ' · STL', plate.map(p => p.part.label).join(', '),
-      () => downloadStl(flatLayout(mesh.parts, plate), '-plate-' + (i + 1)));
-  });
-  for (const p of mesh.parts) {
-    entry(p.label + ' · STL', sizeLabel(p.bounds), () => downloadStl(p, '-' + p.id));
+  if (modifiers) {
+    entry('All modifiers · ZIP', '5 separate STLs', () => downloadFile('flat-print-modifiers.zip',
+      zipFiles(fields.map(p => stlFile(mode, p.modifier, '-' + p.id + '-modifier')))));
+  } else {
+    entry('All parts · ZIP', '6 separate STLs', () =>
+      downloadFile(fields.length ? 'flat-print-slicer.zip' : 'flat-print.zip', zipFiles(stlFiles(mode, mesh))));
   }
-  flatExport.showModal();
+  const target = part => modifiers ? part.modifier : part;
+  function stlEntry(title, suffix, detail, build) {
+    entry(title + (modifiers ? ' modifier · STL' : ' · STL'), detail,
+      () => downloadStl(target(build()), suffix + (modifiers ? '-modifier' : '')));
+  }
+  const all = flatLayout(mesh.parts);
+  stlEntry(modifiers ? 'Flat layout' : 'All parts', '-flat', sizeLabel(target(all).bounds), () => all);
+  if (!oversized.length) plates.forEach((plate, i) => {
+    const labels = plate.filter(p => target(p.part)).map(p => p.part.label);
+    if (!labels.length) return;
+    stlEntry('Plate ' + (i + 1), '-plate-' + (i + 1), labels.join(', '), () => flatLayout(mesh.parts, plate));
+  });
+  for (const p of modifiers ? fields : mesh.parts) {
+    stlEntry(p.label, '-' + p.id, sizeLabel(target(p).bounds), () => p);
+  }
+  if (!flatExport.open) flatExport.showModal();
 }
+
+exportParts.addEventListener('click', () => showFlatExport());
+exportModifiers.addEventListener('click', () => showFlatExport(true));
 
 download.addEventListener('click', () => {
   if (!mesh) return;

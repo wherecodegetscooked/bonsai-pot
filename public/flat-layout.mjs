@@ -68,8 +68,24 @@ export function flatLayout(parts, plate) {
   const width = Math.max(...plate.map(p => p.x + p.w));
   const length = Math.max(...plate.map(p => p.y + p.l));
   const height = Math.max(...plate.map(p => p.part.bounds[2]));
-  return combine(plate.map(({ part, x, y, w, l, turn }) => ({
+  const placements = plate.map(({ part, x, y, w, l, turn }) => ({
     part, axes: turn ? [-2, 1, 3] : [1, 2, 3],
     offset: [x + (w - width) / 2, y + (l - length) / 2, 0],
-  })), [width, length, height]);
+  }));
+  const layout = combine(placements, [width, length, height]);
+  // Keep the print's origin even when the frame has no modifier or when
+  // only one panel on this plate has a mesh region.
+  const fields = placements.filter(p => p.part.modifier)
+    .map(p => ({ ...p, part: p.part.modifier }));
+  if (fields.length) {
+    const spans = [0, 1].map(i => {
+      const ends = fields.flatMap(({ part, axes, offset }) => {
+        const half = part.bounds[Math.abs(axes[i]) - 1] / 2;
+        return [offset[i] - half, offset[i] + half];
+      });
+      return Math.max(...ends) - Math.min(...ends);
+    });
+    layout.modifier = combine(fields, [...spans, Math.max(...fields.map(p => p.part.bounds[2]))]);
+  }
+  return layout;
 }
