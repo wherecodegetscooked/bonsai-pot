@@ -21,7 +21,7 @@ export const settings = {
 };
 
 // Center whole openings along each span, reserving solid material at both ends.
-function lattice(span, opening, bar, minimumEnd = bar / 2) {
+export function lattice(span, opening, bar, minimumEnd = bar / 2) {
   const count = Math.floor((span - 2 * minimumEnd + bar + 1e-9) / (opening + bar));
   if (count < 1) return [{ end: span, open: false }];
   const margin = (span - count * opening - (count - 1) * bar) / 2;
@@ -264,7 +264,7 @@ function roundFloor({ diameter, wall, cell, bar, base }, triangle, quad) {
   });
 }
 
-function checkDensity(cells) {
+export function checkDensity(cells) {
   if (cells > 90000) throw new Error('This mesh is too dense. Increase the cell size or mesh width, or reduce the dimensions.');
 }
 
@@ -292,7 +292,7 @@ export function meshBuilder() {
   return { data, triangle, quad };
 }
 
-export function potMesh(config) {
+export function potSizes(config) {
   if (config.shape !== 'round' && config.shape !== 'rectangle') throw new Error('Choose a pot shape.');
   const round = config.shape === 'round';
   const fields = [...(round ? ['diameter'] : ['width', 'length']), 'height', 'cell', 'bar', 'wall', 'base', 'rim', 'lip'];
@@ -306,6 +306,12 @@ export function potMesh(config) {
     sizes[field] = Math.round(value * 100) / 100;
   }
 
+  return sizes;
+}
+
+export function potMesh(config) {
+  const sizes = potSizes(config);
+  const round = config.shape === 'round';
   const { height, wall, base, rim, lip, cell, bar } = sizes;
   const width = round ? sizes.diameter : sizes.width;
   const length = round ? sizes.diameter : sizes.length;

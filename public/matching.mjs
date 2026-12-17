@@ -1,4 +1,5 @@
 import { settings } from './pot.mjs';
+import { rimProjection } from './flat-print.mjs';
 import { solidSettings } from './solid.mjs';
 
 const mm = value => Math.round(value * 100) / 100;
@@ -17,7 +18,7 @@ function footprint(config, offset) {
 
 export function rimClearance(pot, tray) {
   if (pot.shape !== tray.shape) return null;
-  const outer = footprint(pot, pot.lip);
+  const outer = footprint(pot, rimProjection(pot));
   const inner = footprint(tray, -tray.wall);
   const x = (inner.width - outer.width) / 2;
   const y = (inner.length - outer.length) / 2;
@@ -35,7 +36,7 @@ function resized(target, shape, width, length) {
 }
 
 export function matchTray(pot, tray, gap) {
-  const { width, length, radius } = footprint(pot, pot.lip);
+  const { width, length, radius } = footprint(pot, rimProjection(pot));
   const extra = 2 * (gap + tray.wall);
   const max = solidSettings.tray.width[2];
   if (mm(Math.max(width, length) + extra) > max) {
@@ -51,7 +52,8 @@ export function matchTray(pot, tray, gap) {
 export function matchPot(tray, pot, gap) {
   const inner = footprint(tray, -tray.wall);
   const [, min, max] = settings.width;
-  const available = Math.min(inner.width, inner.length) - 2 * (gap + pot.lip);
+  const lip = rimProjection({ ...pot, shape: tray.shape });
+  const available = Math.min(inner.width, inner.length) - 2 * (gap + lip);
   // Search in 0.01 mm increments for the smallest additional inset
   // that keeps even square rim corners clear of a rounded tray.
   let low = 0;
@@ -59,7 +61,7 @@ export function matchPot(tray, pot, gap) {
   let result;
   while (low <= high) {
     const step = Math.floor((low + high) / 2);
-    const inset = 2 * (gap + pot.lip) + step / 100;
+    const inset = 2 * (gap + lip) + step / 100;
     const candidate = resized(pot, tray.shape,
       Math.min(max, inner.width - inset), Math.min(max, inner.length - inset));
     if (rimClearance(candidate, tray) >= gap - 1e-7) {

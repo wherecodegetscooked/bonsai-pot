@@ -497,3 +497,35 @@ dialog select, dialog input { width: 57%; font-weight: 400; }
   #project-list article { gap: 4px; }
   #project-list article > :first-child { grid-template-columns: 34% minmax(0, 1fr); gap: 4px 8px; }
 }
+
+/* Rectangular air-pruning pot only */
+#flat-settings label:has(#flat-print), #flat-views {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#flat-settings legend label { cursor: pointer; }
+#flat-print { accent-color: var(--green); width: 16px; height: 16px; margin: 0; }
+#joint-info { margin: 7px 0 0; }
+.preview-bar:has(#flat-views:not([hidden])) { flex-wrap: wrap; gap: 6px; }
+#plate-view {
+  font: inherit;
+  font-size: .8rem;
+  color: var(--green);
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid #bbc5b8;
+}
+#flat-export { width: min(490px, 94vw); }
+#flat-files { display: grid; gap: 6px; }
+#flat-files button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 10px;
+  white-space: normal;
+}
+#flat-files span { font-size: .75rem; font-weight: 400; text-align: right; }
+#flat-files button:first-child { color: white; background: var(--green); }

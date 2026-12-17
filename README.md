@@ -20,6 +20,16 @@ Use **Set printer size** below the preview to enter the usable width, length and
 
 The soil estimate measures the inside of the pot from the base to the rim. It accounts for wall thickness, rounded corners, flare and curvature, treating mesh openings as closed. Roots and space left for watering reduce the amount of soil needed.
 
+## Flat Print
+
+Choose **Air-pruning pot → Rectangle → Flat Print** to print six pieces. Leave the box unchecked for the original one-piece pot. Switch between **Assembled** and **Flat layout** above the preview. The preview dimensions describe the selected view.
+
+**Download STL** offers each part, a ZIP of six STLs, and a single STL with six separate bodies. Set the usable printer size to preview and download individual plates. The suggested layout allows 5 mm between parts and tries 90° rotations. Check brim space and excluded areas in the slicer. If a single part exceeds the build volume, reduce the pot dimensions or use a larger printer.
+
+Print the files as oriented, with both grooves facing up. Insert the two long walls into the base and fit the short walls between them. Flip the open frame over and seat it on all four walls. The default clearance is 0.2 mm on each side of the wall, giving a 2.8 mm groove for a 2.4 mm wall. The fit is a slip joint. Support a filled pot from the base.
+
+The plate retains the selected base thickness under the groove. The rails extend outside the body and the top rim widens automatically if needed to enclose the groove and any engraving. Rim depth controls the insertion depth, with a minimum engagement of 3 mm. A solid margin separates the drain openings from the inner rail.
+
 ## Engraving
 
 Choose flutes, waves or diamonds, add up to 24 characters of lettering, or combine them. The recesses are part of the STL. Ceramic pots and trays use the outside walls. Air-pruning pots use the solid top rim. Use **Front** to inspect the lettering and increase rim depth if needed. Letter height is a maximum and the text scales down to fit. The browser renders the letter shapes using its sans-serif font. Cut depth is limited to half the wall thickness or 3 mm, whichever is smaller. Check fine details at your intended print resolution in the slicer.

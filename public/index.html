@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=6">
+  <link rel="stylesheet" href="./studio.css?v=7">
 </head>
 <body>
   <header class="masthead">
@@ -56,6 +56,13 @@
         <section class="preview-panel" aria-labelledby="preview-title">
           <div class="preview-bar">
             <h2 id="preview-title">3D preview</h2>
+            <div id="flat-views" hidden>
+              <div class="view-options" role="group" aria-label="Flat Print preview">
+                <button type="button" id="assembled" aria-pressed="true">Assembled</button>
+                <button type="button" id="laid-out" aria-pressed="false">Flat layout</button>
+              </div>
+              <select id="plate-view" aria-label="Preview print plate" hidden></select>
+            </div>
             <div class="view-options" role="group" aria-label="Camera view">
               <button type="button" data-view="orbit" aria-pressed="true">Orbit</button>
               <button type="button" data-view="top" aria-pressed="false">Top</button>
@@ -105,6 +112,14 @@
                 <label><input name="shape" type="radio" value="rectangle"><span class="shape-icon rectangle"></span>Rectangle</label>
               </div>
             </fieldset>
+            <fieldset id="flat-settings" hidden>
+              <legend><label><input type="checkbox" id="flat-print"> Flat Print</label></legend>
+              <p class="setting-hint">Print six flat parts. Seat the walls in the base, then fit the open frame over them.</p>
+              <div id="joint-controls" hidden>
+                <div class="controls" id="tolerance-control"></div>
+                <p id="joint-info" class="setting-hint"></p>
+              </div>
+            </fieldset>
             <div id="parameter-groups"></div>
             <fieldset id="decoration">
               <legend>Engraving</legend>
@@ -144,6 +159,16 @@
       </div>
     </section>
   </main>
+  <dialog id="flat-export" aria-labelledby="flat-title">
+    <form method="dialog">
+      <div class="library-heading">
+        <h2 id="flat-title">Flat Print</h2>
+        <button class="reset">Close</button>
+      </div>
+      <p id="flat-note"></p>
+      <div id="flat-files"></div>
+    </form>
+  </dialog>
   <dialog id="printer-dialog" aria-labelledby="printer-title">
     <form id="printer-form">
       <h2 id="printer-title">Printer size</h2>
