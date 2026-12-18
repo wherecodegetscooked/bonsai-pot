@@ -74,12 +74,52 @@ test('positive shoulder retention and clearance at tier changes, small and maxim
       assert.ok(1 - s.clearance + error < 1.2);
       near(s.shoulder - s.cap, 0.32);
       near(s.air - (s.tip - s.cap), 1);
-      assert.ok(s.rise > 2 * 10.6 + 6);
-      assert.ok(s.wall > s.block * 4);
+      near(s.cap + s.rootDepth, [14, 14.6, 15.2][s.tier]);
+      assert.ok(s.rise - 2 * (s.rootDepth + 0.6) >= 7);
     }
   }
   assert.throws(() => buildAir({ ...design, substrate: 'dust' }), /grade/);
   assert.throws(() => buildAir({ ...design, length: 239 }), /Length/);
+});
+
+test('lightweight grids keep four alternating courses, with more material in the floor', () => {
+  for (const [tier, width] of [85, 160, 230].entries()) {
+    const s = specification({ ...design, width });
+    const rotated = specification({ ...design, width: design.length, length: width });
+    assert.equal(s.tier, tier);
+    for (const [layers, frame, target] of [
+      [s.sideLayers, s.wall, [0.8, 0.8, 1.2][tier]],
+      [s.floorLayers, s.cap, [1, 1, 1.6][tier]],
+    ]) {
+      assert.equal(layers.length, 4);
+      assert.ok(layers.every(n => Number.isInteger(n) && n > 0));
+      near(layers.reduce((a, b) => a + b) * 0.2, target);
+      assert.ok(frame > target);
+    }
+    assert.deepEqual(rotated.floorLayers, [...s.floorLayers].reverse());
+    assert.ok(s.floorLayers[1] + s.floorLayers[3] >= s.floorLayers[0] + s.floorLayers[2]);
+    const round = specification({ ...design, shape: 'round', diameter: width });
+    near(round.wall, [1.2, 1.2, 1.6][tier]);
+    near(round.base - round.air, [1.6, 1.8, 2][tier]);
+    for (const value of [s.wall, s.cap, round.base]) near(value * 5, Math.round(value * 5));
+    for (const value of [s.rib, s.footWidth, s.footDepth, round.wall]) near(value / 0.4, Math.round(value / 0.4));
+  }
+});
+
+test('small walls omit intermediate ribs while tall walls and floors stay subdivided', () => {
+  const config = { ...design, width: 110, length: 90, height: 60 };
+  const small = buildAir(config);
+  assert.equal(small.parts[0].windows.length, 6);
+  for (const wall of small.parts.slice(1, 5)) assert.equal(wall.windows.length, 3);
+  const tall = buildAir({ ...config, height: 110 });
+  assert.equal(tall.spec.tier, 2);
+  assert.ok(tall.parts[1].windows.length > small.parts[1].windows.length);
+  for (const mesh of [small, tall])
+    for (const part of mesh.parts) {
+      const limit = part.id === 'base' ? mesh.spec.floorBay : mesh.spec.wallBay;
+      for (const { x, y } of part.windows)
+        for (const cuts of [x, y]) assert.ok(cuts.at(-1) - cuts[0] <= limit + 1e-6);
+    }
 });
 
 test('the automatic footprint round-trips through tray matching, including rotated rectangles', () => {
@@ -130,6 +170,9 @@ test('native project has actual PETG machine commands, fixed process and no modi
   assert.equal(cfg.layer_height, '0.2');
   assert.equal(cfg.adaptive_layer_height, '0');
   assert.equal(cfg.enable_support, '0');
+  assert.equal(cfg.top_one_wall_type, 'not apply');
+  assert.ok(!Object.hasOwn(cfg, 'only_one_wall_top'));
+  assert.ok(cfg.different_settings_to_system[0].split(';').includes('top_one_wall_type'));
   assert.equal(cfg.sparse_infill_density, '100%');
   const objects = files.get('Metadata/model_settings.config');
   assert.doesNotMatch(objects, /modifier_part/);

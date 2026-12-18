@@ -25,8 +25,10 @@ export function specification(c) {
   const span = round ? diameter : Math.max(width, length);
   const load = Math.max(span, height * 1.7);
   const tier = load > 175 ? 2 : load > 115 ? 1 : 0;
-  const wall = round ? [2, 2.4, 2.8][tier] : [2.8, 3.2, 3.6][tier];
-  const cap = [4, 4.6, 5.2][tier],
+  // Z dimensions are whole 0.20 mm layers. Planar ribs use the 0.40 mm
+  // effective pitch of the paired tracks. Keep the 3 mm outside footprint.
+  const wall = round ? [1.2, 1.2, 1.6][tier] : [2, 2.2, 2.6][tier];
+  const cap = [2.8, 3.2, 3.6][tier],
     air = round ? 2.4 : 4;
   return {
     ...c,
@@ -35,10 +37,20 @@ export function specification(c) {
     air,
     cap,
     lip: projection(shape),
-    base: air + (round ? 2.4 + tier * 0.4 : cap),
+    base: air + (round ? [1.6, 1.8, 2][tier] : cap),
     cell: opening[substrate],
-    block: tier === 2 ? 0.6 : 0.4,
-    rib: 3.2 + tier * 0.6,
+    // Layer counts in X, Y, X, Y order. Put the fifth floor layer
+    // along the shorter dimension. Large floors keep paired courses.
+    sideLayers: tier === 2 ? [2, 1, 1, 2] : [1, 1, 1, 1],
+    floorLayers: tier === 2 ? [2, 2, 2, 2] : width <= length ? [2, 1, 1, 1] : [1, 1, 1, 2],
+    rib: [2.4, 2.8, 3.2][tier],
+    // Entire paired perimeter loops close these pads without a narrow core.
+    footWidth: [3.2, 2.4, 3.2][tier],
+    footDepth: [1.6, 2.4, 2.4][tier],
+    wallBay: [52, 44, 36.4][tier],
+    floorBay: [38, 36, 35.2][tier],
+    // Recover lost through-slot length inside the solid latch lands.
+    rootDepth: [11.2, 11.4, 11.6][tier],
     clearance: 0.22 + span * 0.0006,
     shoulder: cap + 0.32,
     tip: cap + 3,
@@ -51,12 +63,12 @@ export function specification(c) {
 const neck = 4.8,
   hook = 1,
   relief = 1.2;
-function latch({ shoulder, tip, cap }) {
+function latch({ shoulder, tip, cap, rootDepth }) {
   const half = [];
   function slot(x) {
     for (let i = 0; i <= 8; i++) {
       const a = (Math.PI * i) / 8;
-      half.push([x + (relief / 2) * (1 - Math.cos(a)), 10 + (relief / 2) * Math.sin(a)]);
+      half.push([x + (relief / 2) * (1 - Math.cos(a)), rootDepth + (relief / 2) * Math.sin(a)]);
     }
   }
   half.push([-neck - relief, 0]);
@@ -64,7 +76,7 @@ function latch({ shoulder, tip, cap }) {
   half.push(
     [-neck, -shoulder],
     [-neck - hook, -shoulder],
-    [-neck - hook, -shoulder - 0.65],
+    [-neck - hook, -shoulder - 0.8],
     [-neck + 0.45, -tip],
     [-3, -tip],
   );
@@ -85,9 +97,9 @@ function joints(span) {
 }
 
 function side(spec, span, primary) {
-  const { wall, rise, tip, clearance, rib } = spec;
+  const { wall, rise, tip, clearance, rib, wallBay, sideLayers } = spec;
   const pins = joints(span);
-  const bottom = [[-span / 2, 0], ...pins.flatMap((x) => latch(spec).map(([u, v]) => [x + u, v])), [span / 2, 0]];
+  const bottom = pins.flatMap((x) => latch(spec).map(([u, v]) => [x + u, v]));
   const steps = 2 * Math.floor(rise / 36) + 3;
   const end = [];
   for (let i = 0; i < steps; i++) {
@@ -99,22 +111,22 @@ function side(spec, span, primary) {
     end.push([x, end.at(-1)?.[1] ?? 0], [x, i + 1 < steps ? y : rise]);
   }
   const outline = [
-    ...bottom.slice(1, -1),
+    ...bottom,
     ...end,
     ...bottom
-      .slice(1, -1)
+      .slice()
       .reverse()
       .map(([x, y]) => [x, rise - y]),
     ...end.reverse().map(([x, y]) => [-x, y]),
   ].map(([x, y]) => [x, y - rise / 2]);
-  const gaps = [-span / 2 + wall + 3, ...pins.flatMap((x) => [x - 8, x + 8]), span / 2 - wall - 3];
+  const gaps = [-span / 2 + wall + 2.4, ...pins.flatMap((x) => [x - 7.6, x + 7.6]), span / 2 - wall - 2.4];
   const fields = [];
   for (let i = 0; i < gaps.length; i += 2) {
-    for (const x of bays(gaps[i], gaps[i + 1], 35, rib)) {
-      for (const y of bays(4 - rise / 2, rise / 2 - 4, 34, rib)) fields.push([x, y]);
+    for (const x of bays(gaps[i], gaps[i + 1], wallBay, rib)) {
+      for (const y of bays(2.8 - rise / 2, rise / 2 - 2.8, wallBay, rib)) fields.push([x, y]);
     }
   }
-  const part = panel(outline, [], wall, spec, fields);
+  const part = panel(outline, [], wall, { cell: spec.cell, fields, layers: sideLayers });
   const id = primary ? 'long' : 'short';
   return [1, 2].map((n) => ({
     ...part,
@@ -138,29 +150,29 @@ function plates(spec) {
     id: 'frame',
     label: 'Top frame',
     bounds: [w + 2 * lip, l + 2 * lip, cap],
-    ...panel(outline, [...holes, box(0, 0, w - 2 * (wall + 3), l - 2 * (wall + 3))], cap, spec),
+    ...panel(outline, [...holes, box(0, 0, w - 2 * (wall + 2), l - 2 * (wall + 2))], cap),
   };
-  const border = wall + 7;
-  const spans = (n) => bays(border - n / 2, n / 2 - border, 34, rib);
+  const border = wall + 5.6;
+  const spans = (n) => bays(border - n / 2, n / 2 - border, spec.floorBay, rib);
   const xs = spans(w),
     ys = spans(l);
   const fields = xs.flatMap((x) => ys.map((y) => [x, y]));
   // Feet sit under intersections and along the rim, clear of the latch tips.
   const supports = (n, list) => [
-    -n / 2 + wall + 3.5,
+    -n / 2 + wall + 2.8,
     ...list.slice(1).map(([a]) => a - rib / 2),
-    n / 2 - wall - 3.5,
+    n / 2 - wall - 2.8,
   ];
-  const feet = supports(w, xs).flatMap((x) => supports(l, ys).map((y) => box(x, y, rib - 0.4, rib - 0.4)));
+  const feet = supports(w, xs).flatMap((x) => supports(l, ys).map((y) => box(x, y, spec.footWidth, spec.footDepth)));
   for (const sign of [-1, 1])
     for (const x of [xs[0], xs.at(-1)]) {
-      holes.push(box((x[0] + x[1]) / 2, sign * (l / 2 - wall - 3.6), 2.8, 2.8));
+      holes.push(box((x[0] + x[1]) / 2, sign * (l / 2 - wall - 2.8), 2.8, 2.8));
     }
   const base = {
     id: 'base',
     label: 'Base plate',
     bounds: [w + 2 * lip, l + 2 * lip, cap + air],
-    ...panel(outline, holes, cap, spec, fields, feet),
+    ...panel(outline, holes, cap, { cell: spec.cell, air, fields, feet, layers: spec.floorLayers }),
   };
   return { base, frame };
 }

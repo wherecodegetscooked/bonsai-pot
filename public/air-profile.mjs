@@ -54,10 +54,14 @@ export function airPlan(mesh, prefs) {
           textured_plate_temp_initial_layer: ['75'],
         }
       : {};
+  // Studio treats an exposed one-layer bar as a top surface. Keep the
+  // perimeter tracks into the ribs instead of switching to diagonal fill.
+  const process = mesh.spec?.shape === 'rectangle' ? { ...print, top_one_wall_type: 'not apply' } : print;
+  if (process.top_one_wall_type) delete profile.only_one_wall_top;
   const settings = {
     ...profile,
     ...filament,
-    ...print,
+    ...process,
     ...changes,
     name: 'project_settings',
     from: 'project',
@@ -65,7 +69,7 @@ export function airPlan(mesh, prefs) {
     curr_bed_type: 'Textured PEI Plate',
     print_compatible_printers: [profile.printer_settings_id],
     inherits_group: ['', inherits, ''],
-    different_settings_to_system: [Object.keys(print).join(';'), Object.keys(changes).join(';'), ''],
+    different_settings_to_system: [Object.keys(process).join(';'), Object.keys(changes).join(';'), ''],
     printer_extruder_variant: profile.extruder_variant_list,
     print_extruder_variant: profile.extruder_variant_list,
     filament_extruder_variant: profile.extruder_variant_list,

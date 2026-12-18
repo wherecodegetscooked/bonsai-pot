@@ -7,7 +7,11 @@ import { bambuProject } from '../public/bambu.mjs';
 
 function coupon(style, opening = 1.5, bar = 0.8) {
   if (style === 'grouped') {
-    const mesh = panel(box(0, 0, 80, 50), [], 2, { cell: opening, block: 0.4 }, [[[-35, 35], [-20, 20]]]);
+    const mesh = panel(box(0, 0, 80, 50), [], 2, {
+      cell: opening,
+      fields: [[[-35, 35], [-20, 20]]],
+      layers: [2, 2, 2, 2],
+    });
     return { ...mesh, bounds: [80, 50, 2] };
   }
   const { data, quad } = meshBuilder();

@@ -12,7 +12,7 @@ Choose **Round** or **Rectangle**, the body dimensions and a substrate grade. Se
 
 Rectangles print as six flat pieces. Stand the walls with the smooth bed faces inside, alternate the corner fingers and seat the hooks through the base with the feet facing down. Press the open frame over the top hooks. Check every catch. Round pots print upright in one piece. Dust and small particles can pass through the mesh, wire holes and latch reliefs.
 
-**Digital checks only.** No physical fit or load test has been completed. Support a filled pot from underneath. See [construction, slicing results and physical test plan](docs/air-pruning.md).
+**Lightweight revision.** The original automatic design printed successfully in a user trial. The lighter version has passed digital checks only. Its fit and load capacity still need physical testing. Support a filled pot from underneath. See [construction, slicing results and physical test plan](docs/air-pruning.md).
 
 ## Matching a pot and tray
 

@@ -16,8 +16,8 @@ export function roundPot(spec) {
   function band(to, hole = false, wire = false, group = 1) {
     radial.push({ to, hole, wire, group });
   }
-  const limit = inner - 2.4;
-  const pitch = cell + 1.28;
+  const limit = inner - 1.6;
+  const pitch = cell + 1.2;
   const rows = Math.floor((limit - hub - 3) / pitch);
   const tie = Math.floor(rows / 2);
   // Avoid a coincident hub seam at exact pitch multiples.
@@ -31,16 +31,16 @@ export function roundPot(spec) {
     } else {
       band((r += cell), true, false, group);
     }
-    r += 1.28;
+    r += 1.2;
   }
   band(inner);
   band(radius);
   const gap = Math.round(cell * 5) / 5;
-  const rim = 4 + tier;
+  const rim = [2.8, 3.6, 4.2][tier];
   const step = Math.round((gap + 2.4 + tier * 0.4) * 5) / 5;
   const levels = [0, air, base];
   for (let i = 0; ; i++) {
-    const start = Math.round((base + 3 + i * step) * 5) / 5;
+    const start = Math.round((base + 2.2 + i * step) * 5) / 5;
     if (start + gap > height - rim) break;
     levels.push(start, start + gap);
   }

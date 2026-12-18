@@ -76,7 +76,7 @@ function cuts([a, b], cell) {
 
 // The outermost cells abut a solid member. Inside, a crossing has no
 // internal cap. Only exposed ledges get faces at a change of direction.
-function weave({ quad, sides }, x, y, block, thickness) {
+function weave({ quad, sides }, x, y, heights, thickness) {
   const nx = x.length - 1,
     ny = y.length - 1;
   const loop = [
@@ -91,7 +91,7 @@ function weave({ quad, sides }, x, y, block, thickness) {
       .reverse()
       .map((v) => [x[0], v]),
   ];
-  const top = 4 * block;
+  const top = heights.at(-1);
   sides(loop, top, thickness, true);
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++) {
@@ -103,7 +103,7 @@ function weave({ quad, sides }, x, y, block, thickness) {
       ];
       let lower = ring(0);
       for (let k = 0; k < 4; k++) {
-        const upper = ring((k + 1) * block);
+        const upper = ring(heights[k]);
         const full = k % 2 ? i % 2 : j % 2;
         const cross = k % 2 ? j % 2 : i % 2;
         if (full && (!k || !cross)) quad(lower[3], lower[2], lower[1], lower[0]);
@@ -124,16 +124,21 @@ function weave({ quad, sides }, x, y, block, thickness) {
   return loop;
 }
 
-export function panel(outline, holes, thickness, spec, fields = [], feet = []) {
+export function panel(outline, holes, thickness, { cell, air, fields = [], feet = [], layers = [] } = {}) {
   const s = surface();
+  let count = 0;
+  const heights = layers.map((n) => (count += n) / 5);
+  if (fields.length && (layers.length !== 4 || heights.at(-1) >= thickness)) {
+    throw Error('Expected four grid courses below the solid frame.');
+  }
   const bottom = [...holes],
     top = [...holes, ...feet],
     windows = [];
   for (const [u, v] of fields) {
-    const x = cuts(u, spec.cell),
-      y = cuts(v, spec.cell);
+    const x = cuts(u, cell),
+      y = cuts(v, cell);
     if (!x || !y) continue;
-    const loop = weave(s, x, y, spec.block, thickness);
+    const loop = weave(s, x, y, heights, thickness);
     bottom.push(loop);
     top.push(loop);
     windows.push({ x, y });
@@ -143,8 +148,8 @@ export function panel(outline, holes, thickness, spec, fields = [], feet = []) {
   s.sides(outline, 0, thickness);
   for (const hole of holes) s.sides(hole, 0, thickness, true);
   for (const foot of feet) {
-    s.sides(foot, thickness, thickness + spec.air);
-    s.cap(foot, [], thickness + spec.air, true);
+    s.sides(foot, thickness, thickness + air);
+    s.cap(foot, [], thickness + air, true);
   }
   return { vertices: s.finish(), windows };
 }

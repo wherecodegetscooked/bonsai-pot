@@ -39,13 +39,16 @@ def layers(path):
     if paths:
         yield z, np.array(paths)
 
-def field(parts):
+def field(parts, spec):
     dx, dy = [128-max(p[a]+p[b] for p in parts)/2 for a,b in [('x','w'),('y','l')]]
-    centers, joins = [], [[],[]]
+    centers, joins = [], {}
     for p in parts:
         def add(arr,u,v):
             x,y = (-v,u) if p['turn'] else (u,v)
             arr.append((dx+p['x']+p['w']/2+x,dy+p['y']+p['l']/2+y))
+        # Base and walls can share a plate, with different layer schedules.
+        courses = spec['floorLayers' if p['id']=='base' else 'sideLayers']
+        probes = [[], []]
         for window in p.get('windows',[]):
             x,y = window['x'],window['y']
             for i in range(0,len(x),2):
@@ -57,7 +60,13 @@ def field(parts):
                         for edge,direction in [(a[0],-1),(a[-1],1)]:
                             for depth in [0,.12,.24,.36,.48]:
                                 point = (edge+depth*direction,b[i]+.4+.19*sign)
-                                add(joins[k],*point[::1-2*k])
+                                add(probes[k],*point[::1-2*k])
+        if probes[0]:
+            layer = 0
+            for k,count in enumerate(courses):
+                for _ in range(count):
+                    joins.setdefault(layer, []).extend(probes[k%2])
+                    layer += 1
     return centers, joins
 
 def polar(s):
@@ -88,7 +97,7 @@ def inspect(folder):
         assert not plate['warning_message']
         path = folder/('plate_%s.gcode'%plate['id'])
         if flat:
-            centers,joins = field(parts)
+            centers,joins = field(parts,s)
         else:
             centers,wall = polar(s)
             run = np.zeros(len(wall))
@@ -108,8 +117,8 @@ def inspect(folder):
                 return out
             if flat or z<=s['base']+.01:
                 clearance = np.minimum(clearance,distances(centers))
-            if flat and z<4*s['block']+.01:
-                d = distances(joins[int(i/round(s['block']*5))%2])
+            if flat and i in joins:
+                d = distances(joins[i])
                 missed += int((d>.02).sum())
                 probes += len(d)
             elif not flat and z>s['base']+.01:
