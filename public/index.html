@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f2ed">
   <title>Bonsai Pot Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=9">
+  <link rel="stylesheet" href="./studio.css?v=10">
 </head>
 <body>
   <header class="masthead">
     <a href="#" class="brand"><span class="brand-mark" aria-hidden="true"></span>Bonsai Pot Studio</a>
     <button type="button" id="projects" aria-haspopup="dialog">Projects</button>
-    <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download <span id="download-part"></span>STL</button>
+    <button type="button" class="download" id="download" hidden disabled><span aria-hidden="true">↓</span> Download <span id="download-part"></span><span id="format">STL</span></button>
   </header>
   <main>
     <section id="menu" class="design-menu" aria-labelledby="menu-title">
@@ -128,6 +128,42 @@
               </div>
             </fieldset>
             <div id="parameter-groups"></div>
+            <fieldset id="substrate-options" hidden>
+              <legend>Substrate</legend>
+              <div class="grades">
+                <label><input type="radio" name="grade" value="fine">Fine <small>1–3 mm</small></label>
+                <label><input type="radio" name="grade" value="medium">Medium <small>3–5 mm</small></label>
+                <label><input type="radio" name="grade" value="coarse">Coarse <small>5–8 mm</small></label>
+              </div>
+              <p class="setting-hint">Dust and smaller particles can pass through.</p>
+              <p id="air-summary" role="status"></p>
+              <p id="assembly" class="setting-hint"></p>
+            </fieldset>
+            <div id="legacy-note" hidden>
+              <p class="setting-hint">Original design preserved. Find the original controls in Expert mode or start a new automatic design.</p>
+              <button type="button" id="convert" class="secondary">Use automatic design</button>
+            </div>
+            <details id="expert" hidden>
+              <summary>Expert mode</summary>
+              <div id="air-print">
+                <label class="finish-label">Printer
+                  <select id="machine">
+                    <option value="A1">Bambu Lab A1 · 0.4 mm</option>
+                    <option value="A1M">Bambu Lab A1 mini · 0.4 mm</option>
+                  </select>
+                </label>
+                <label class="finish-label">Filament
+                  <select id="material">
+                    <option value="esun">eSUN PETG+HS</option>
+                    <option value="generic">Generic PETG</option>
+                  </select>
+                </label>
+                <p id="profile-info" class="setting-hint"></p>
+                <button id="air-stl" class="secondary" type="button">Download STL</button>
+                <p class="setting-hint">STL contains geometry only. Use fixed 0.20 mm layers, including the first.</p>
+              </div>
+              <div id="legacy-controls"></div>
+            </details>
             <fieldset id="decoration">
               <legend>Engraving</legend>
               <p id="engraving-hint" class="setting-hint"></p>

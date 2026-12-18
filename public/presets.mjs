@@ -2,9 +2,9 @@
 // entire design, including its footprint and any custom spacer positions.
 export const styles = {
   'air-pruning': {
-    'Fine mesh': { cell: 5, bar: 1.6 },
-    'Open mesh': { cell: 12, bar: 2.4 },
-    'Flush rim': { lip: 0 },
+    'Fine mesh': { substrate: null, cell: 5, bar: 1.6 },
+    'Open mesh': { substrate: null, cell: 12, bar: 2.4 },
+    'Flush rim': { substrate: null, lip: 0 },
   },
   ceramic: {
     'Straight walls': { taper: 0, curve: 0, lip: 0 },
@@ -46,7 +46,8 @@ export function presetOptions(select, mode, matching = false) {
   current.disabled = !matching;
   select.replaceChildren(current);
   if (matching) select.append(new Option('Studio defaults', 'defaults'));
-  select.append(optionGroup('Styles', Object.keys(styles[mode]), 'style:'));
+  const label = mode === 'air-pruning' ? 'Original designs' : 'Styles';
+  select.append(optionGroup(label, Object.keys(styles[mode]), 'style:'));
   select.value = '';
   try {
     const presets = readPresets(mode);
@@ -63,7 +64,8 @@ export function presetConfig(mode, value, current, defaults) {
   if (!value) return { ...current };
   const saved = readPresets(mode).get(value.slice(6));
   if (!saved) throw new Error('This preset is no longer available.');
-  return { ...defaults, ...saved };
+  // A v1 preset must not inherit the automatic substrate flag.
+  return { ...defaults, ...saved, ...(mode === 'air-pruning' ? { substrate: saved.substrate ?? null } : {}) };
 }
 
 export function setupPresets(apply) {

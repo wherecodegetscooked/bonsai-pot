@@ -41,7 +41,8 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return value;
 });
 
-// Store the original STL buffers as ordinary uncompressed ZIP entries.
+// Accept stored STL buffers and optional raw DEFLATE streams for large 3MF entries.
+// CRC and uncompressed length always describe the original bytes.
 export function zipFiles(files) {
   const entries = [];
   const directory = [];
@@ -50,7 +51,8 @@ export function zipFiles(files) {
   const now = new Date();
   const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
-  for (const { name, data } of files) {
+  for (const { name, data, compressed } of files) {
+    const payload = compressed ?? data;
     const filename = new TextEncoder().encode(name);
     let crc = 0xffffffff;
     for (const byte of new Uint8Array(data)) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
@@ -58,13 +60,14 @@ export function zipFiles(files) {
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
     local.setUint16(6, 0x800, true);
+    local.setUint16(8, compressed ? 8 : 0, true);
     local.setUint16(10, time, true);
     local.setUint16(12, date, true);
     local.setUint32(14, ~crc, true);
-    local.setUint32(18, data.byteLength, true);
+    local.setUint32(18, payload.byteLength, true);
     local.setUint32(22, data.byteLength, true);
     local.setUint16(26, filename.length, true);
-    entries.push(local.buffer, filename, data);
+    entries.push(local.buffer, filename, payload);
 
     const central = new DataView(new ArrayBuffer(46));
     central.setUint32(0, 0x02014b50, true);
@@ -72,7 +75,7 @@ export function zipFiles(files) {
     new Uint8Array(central.buffer, 6).set(new Uint8Array(local.buffer, 4));
     central.setUint32(42, offset, true);
     directory.push(central.buffer, filename);
-    offset += local.byteLength + filename.length + data.byteLength;
+    offset += local.byteLength + filename.length + payload.byteLength;
     size += central.byteLength + filename.length;
   }
   const end = new DataView(new ArrayBuffer(22));

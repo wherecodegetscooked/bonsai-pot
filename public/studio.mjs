@@ -1,7 +1,9 @@
 import { binaryStl, defaults, settings } from './pot.mjs';
 import { airPot, flatDefaults, toleranceSetting } from './flat-print.mjs';
 import { fitSummary, flatLayout, planPlates } from './flat-layout.mjs';
-import { bambuPlan, bambuProject } from './bambu.mjs';
+import { airSettings, automatic, buildAir } from './air.mjs';
+import { preferences, airPlan } from './air-profile.mjs';
+import { airProject, bambuPlan, bambuProject } from './bambu.mjs';
 import { solidDefaults, solidMesh, solidSettings, traySpacerPositions } from './solid.mjs';
 import { drainageScreen, screenDefaults, screenSettings } from './drainage.mjs';
 import { createPreview } from './preview.mjs';
@@ -45,6 +47,7 @@ const slicerMesh = document.querySelector('#slicer-mesh');
 const bambuDownload = document.querySelector('#bambu-download');
 const bambuInfo = document.querySelector('#bambu-info');
 let projectPlan;
+let exporting = false;
 const exportParts = document.querySelector('#export-parts');
 const exportModifiers = document.querySelector('#export-modifiers');
 const flatViews = document.querySelector('#flat-views');
@@ -58,7 +61,8 @@ let plan;
 const dimensionKeys = ['diameter', 'width', 'length', 'height'];
 const editors = {
   'air-pruning': {
-    title: 'Air-pruning pot', name: 'air-pruning-pot', defaults: { ...defaults, ...flatDefaults }, settings, build: airPot,
+    title: 'Air-pruning pot', name: 'air-pruning-pot', defaults: { ...defaults, ...flatDefaults, substrate: 'medium' }, settings,
+    build: config => automatic(config) ? buildAir(config) : airPot(config),
     groups: { Dimensions: dimensionKeys, Mesh: ['cell', 'bar', 'wall', 'base'], Rim: ['rim', 'lip'] },
   },
   tray: {
@@ -138,15 +142,71 @@ function updatePreview(showBoth = together.checked, layout = flatView) {
   else clearance.textContent = numberFormat.format(Math.max(0, gap)) + ' mm minimum rim gap';
 }
 
+const expert = document.querySelector('#expert');
+const machine = document.querySelector('#machine');
+const material = document.querySelector('#material');
+const airStl = document.querySelector('#air-stl');
+const profileKey = 'bonsai-pot-studio.air-printer.v1';
+let prefs = preferences();
+let savedProfile = true;
+try {
+  prefs = preferences(JSON.parse(localStorage.getItem(profileKey) || '{}'));
+} catch {
+  // Use the defaults if storage is unavailable.
+}
+
+function changeProfile() {
+  prefs = preferences({ machine: machine.value, material: material.value });
+  try {
+    localStorage.setItem(profileKey, JSON.stringify(prefs));
+    savedProfile = true;
+  } catch {
+    savedProfile = false;
+  }
+  updatePlates();
+  updatePreview();
+  download.disabled = exporting || !projectPlan;
+}
+machine.addEventListener('change', changeProfile);
+material.addEventListener('change', changeProfile);
+
+function updateAirPlan() {
+  machine.value = prefs.machine;
+  material.value = prefs.material;
+  material.options[0].disabled = prefs.machine !== 'A1';
+  const mini = prefs.machine === 'A1M';
+  const label = mini ? 'A1 mini' : 'A1';
+  const filament = material.selectedOptions[0].text;
+  const info = document.querySelector('#air-summary');
+  document.querySelector('#profile-info').textContent = 'Textured PEI · 0.20 mm. ' +
+    (mini ? 'The eSUN profile is specific to the A1. ' : '') +
+    (savedProfile ? 'Preferences are stored in this browser.' : 'Browser storage unavailable.');
+  document.querySelector('#assembly').textContent = mesh ? (mesh.parts
+    ? 'Print all plates. Stand the walls with flat faces inward, interlace the corners and press into the base, feet down. Press the top frame over the hooks. Check every catch and lift under the base.'
+    : 'Print upright in one piece. Keep the channels under the floor clear.') : '';
+  info.textContent = '';
+  info.classList.remove('warning');
+  if (!mesh) return;
+  plan = airPlan(mesh, prefs);
+  if (plan.oversized.length) {
+    info.classList.add('warning');
+    info.textContent = label + ' · Reduce the ' + (mesh.parts ? 'body to ' + (plan.usable-6) : 'diameter to ' + plan.usable) + ' mm or less.';
+    return;
+  }
+  projectPlan = plan;
+  info.textContent = 'Bambu Studio · ' + label + ' · ' + filament + ' · ' + (mesh.parts ? fitSummary(plan) : '1 plate');
+}
+
 function updateFlatControls() {
-  const available = mode === 'air-pruning' && config.shape === 'rectangle';
-  const enabled = available && config.flatPrint;
+  const auto = automatic(config);
+  const available = mode === 'air-pruning' && !auto && config.shape === 'rectangle';
+  const enabled = auto ? config.shape === 'rectangle' : available && config.flatPrint;
   document.querySelector('#flat-settings').hidden = !available;
   document.querySelector('#joint-controls').hidden = !enabled;
-  flatPrint.checked = Boolean(enabled);
-  slicerMesh.checked = Boolean(enabled && config.slicerMesh);
+  flatPrint.checked = !auto && Boolean(enabled);
+  slicerMesh.checked = Boolean(flatPrint.checked && config.slicerMesh);
   document.querySelector('#bambu-controls').hidden = !slicerMesh.checked;
-  if (mode === 'air-pruning') {
+  if (mode === 'air-pruning' && !auto) {
     for (const key of ['cell', 'bar']) controls.get(key).row.hidden = slicerMesh.checked;
   }
   if (!enabled && flatView) {
@@ -155,7 +215,7 @@ function updateFlatControls() {
   }
   flatViews.hidden = !enabled;
   document.querySelector('#preview-title').hidden = Boolean(enabled);
-  document.querySelector('#joint-info').textContent = mesh?.parts
+  document.querySelector('#joint-info').textContent = !auto && mesh?.parts
     ? 'Groove ' + numberFormat.format(config.wall + 2 * config.tolerance) + ' mm wide × ' +
       numberFormat.format(mesh.depth) + ' mm deep.' + (mesh.lip > config.lip + 1e-6 ?
         ' Rim widened to ' + numberFormat.format(mesh.lip) + ' mm to enclose the groove.' : '')
@@ -164,10 +224,11 @@ function updateFlatControls() {
 }
 
 function updatePlates() {
-  plan = mesh?.parts && planPlates(mesh.parts, bed);
+  plan = !automatic(config) && mesh?.parts ? planPlates(mesh.parts, bed) : undefined;
   projectPlan = undefined;
   bambuDownload.disabled = true;
-  if (slicerMesh.checked) {
+  if (automatic(config)) updateAirPlan();
+  else if (slicerMesh.checked) {
     bambuInfo.textContent = '';
     if (mesh?.parts) {
       try {
@@ -229,7 +290,7 @@ function refresh() {
     for (const key of ['drainCell', 'drainBar']) controls.get(key).row.hidden = config.drain === 0;
   }
   if (mode === 'tray') updateSpacers();
-  if (mode !== 'drainage') {
+  if (mode !== 'drainage' && !automatic(config)) {
     const plain = config.pattern === 'plain';
     const text = config.lettering.trim();
     const cut = controls.get('depth');
@@ -253,11 +314,12 @@ function refresh() {
 
   updateFlatControls();
   updatePreview();
-  download.disabled = match.disabled = !mesh;
+  download.disabled = !mesh || (automatic(config) && (exporting || !projectPlan));
+  airStl.disabled = match.disabled = !mesh;
   zip.disabled = !mesh || !companion?.mesh;
   updatePrintInfo();
   presets.setValid(Boolean(mesh));
-  message.textContent = mesh ? '3D preview requires WebGL. STL export is still available.' : validation.textContent;
+  message.textContent = mesh ? '3D preview requires WebGL. Downloads are still available.' : validation.textContent;
   message.hidden = Boolean(preview && mesh);
   if (!mesh) {
     dimensions.textContent = '';
@@ -270,7 +332,7 @@ function refresh() {
 
 function scheduleRefresh() {
   bambuDownload.disabled = true;
-  download.disabled = match.disabled = zip.disabled = true;
+  airStl.disabled = download.disabled = match.disabled = zip.disabled = true;
   presets.setValid(false);
   presets.edited();
   cancelAnimationFrame(frame);
@@ -397,6 +459,7 @@ function showDesign(moveFocus = true) {
   }
   pair.hidden = !companion;
   document.querySelector('#download-part').textContent = companion ? (mode === 'tray' ? 'tray ' : 'pot ') : '';
+  expert.open = false;
   presets.load(mode, config, type.defaults);
   settingsPanel.scrollTop = 0;
   preview?.setView(type.view ?? 'orbit');
@@ -410,13 +473,38 @@ function loadControls() {
   shapeOptions.hidden = Boolean(type.roundOnly);
   controls.clear();
   parameters.replaceChildren();
-  if (mode === 'air-pruning') {
+  const air = mode === 'air-pruning';
+  const auto = automatic(config);
+  const legacy = document.querySelector('#legacy-controls');
+  const flatSettings = document.querySelector('#flat-settings');
+  const preset = document.querySelector('#presets');
+  const decor = document.querySelector('#decoration');
+  legacy.replaceChildren(flatSettings);
+  if (auto) {
+    expert.append(zip);
+    zip.hidden = !companion;
+  } else {
+    pair.append(zip);
+    zip.hidden = false;
+  }
+  if (air) expert.append(preset);
+  else form.prepend(preset);
+  parameters.after(decor);
+  expert.hidden = !air;
+  document.querySelector('#substrate-options').hidden = !auto;
+  document.querySelector('#air-print').hidden = !auto;
+  document.querySelector('#legacy-note').hidden = !air || auto;
+  document.querySelector('#format').textContent = auto ? '3MF' : 'STL';
+  printer.hidden = auto;
+  if (auto) form.elements.grade.value = config.substrate;
+  if (air && !auto) {
     config.tolerance ??= flatDefaults.tolerance;
     config.infillDensity ??= flatDefaults.infillDensity;
     document.querySelector('#tolerance-control').replaceChildren(makeControl('tolerance', toleranceSetting));
     document.querySelector('#infill-control').replaceChildren(makeControl('infillDensity', ['Infill density', 1, 99, 1, '%']));
   }
   for (const [name, keys] of Object.entries(type.groups)) {
+    if (auto && keys !== dimensionKeys) continue;
     const fieldset = document.createElement('fieldset');
     const legend = document.createElement('legend');
     const container = document.createElement('div');
@@ -428,17 +516,18 @@ function loadControls() {
       hint.textContent = 'Hole spacing is measured centre to centre.';
       container.append(hint);
     }
-    for (const key of keys) container.append(makeControl(key, type.settings[key]));
+    for (const key of keys) container.append(makeControl(key, auto ? airSettings[key] : type.settings[key]));
     fieldset.append(legend, container);
-    parameters.append(fieldset);
+    (air && keys !== dimensionKeys ? legacy : parameters).append(fieldset);
   }
   positionInputs = [];
   spacerInputs.replaceChildren();
   spacerFieldset.hidden = true;
   finishOptions.hidden = mode !== 'ceramic';
   if (mode === 'ceramic') finish.value = config.finish;
-  document.querySelector('#decoration').hidden = mode === 'drainage';
-  if (mode !== 'drainage') {
+  decor.hidden = mode === 'drainage' || auto;
+  if (air && !auto) legacy.append(decor);
+  if (mode !== 'drainage' && !auto) {
     pattern.value = config.pattern;
     lettering.value = config.lettering;
     document.querySelector('#engraving-hint').textContent = (mode === 'air-pruning'
@@ -462,9 +551,17 @@ lettering.addEventListener('input', () => {
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('change', event => {
   if (event.target.name === 'shape') config.shape = event.target.value;
+  else if (event.target.name === 'grade') config.substrate = event.target.value;
   else if (event.target.name === 'finish') config.finish = event.target.value;
   else return;
   scheduleRefresh();
+});
+
+document.querySelector('#convert').addEventListener('click', () => {
+  config.substrate = 'medium';
+  expert.open = false;
+  presets.edited();
+  loadControls();
 });
 
 document.querySelector('#reset').addEventListener('click', () => {
@@ -507,7 +604,13 @@ function calculateMatch() {
       : states.get(target);
     candidate = target === 'tray' ? matchTray(config, start, gap) : matchPot(config, start, gap);
     const built = type.build(candidate);
-    if (bed) {
+    if (automatic(candidate)) {
+      const project = airPlan(built, prefs);
+      const large = Boolean(project.oversized.length);
+      matchFit.classList.toggle('warning', large);
+      matchFit.textContent = large ? 'Too large for this printer' : built.parts ? fitSummary(project) : '1 plate';
+      matchFit.hidden = false;
+    } else if (bed) {
       const fit = built.parts ? fitSummary(planPlates(built.parts, bed)) : bedFit(built.bounds, bed);
       matchFit.classList.toggle('warning', fit.includes('too '));
       matchFit.textContent = (target === 'tray' ? 'Tray ' : 'Pot ') + fit + ' · ' + bed.join(' × ') + ' mm printer';
@@ -570,7 +673,8 @@ for (const cancel of document.querySelectorAll('[data-cancel]')) {
 function stlFile(id, model, suffix = '') {
   const state = states.get(id);
   const footprint = state.shape === 'round' ? 'd' + state.diameter : state.width + 'x' + state.length;
-  if (id === 'air-pruning' && state.shape === 'rectangle' && state.flatPrint && state.slicerMesh) {
+  if (automatic(state)) suffix = '-' + state.substrate + suffix;
+  else if (id === 'air-pruning' && state.shape === 'rectangle' && state.flatPrint && state.slicerMesh) {
     suffix = '-slicer' + suffix;
   }
   const name = editors[id].name + '-' + footprint + 'x' + state.height + 'mm' + suffix + '.stl';
@@ -597,8 +701,51 @@ function downloadStl(model, suffix) {
   downloadFile(name, new Blob([data], { type: 'model/stl' }));
 }
 
+async function exportAutomatic(name) {
+  if (exporting) return;
+  exporting = true;
+  download.disabled = true;
+  download.setAttribute('aria-busy', 'true');
+  const format = document.querySelector('#format');
+  format.textContent = '3MF…';
+  const snapshot = projectPlan;
+  let worker;
+  try {
+    let file;
+    try {
+      file = await new Promise((resolve, reject) => {
+        worker = new Worker(new URL('./air-export.mjs', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data.file);
+        worker.onerror = reject;
+        worker.postMessage({ config, prefs });
+      });
+    } catch {
+      // Some static hosts disallow module workers.
+      file = await airProject(snapshot);
+    }
+    downloadFile(name, file);
+  } catch (error) {
+    validation.textContent = 'Could not create the print project. ' + error.message;
+    validation.hidden = false;
+  } finally {
+    worker?.terminate();
+    exporting = false;
+    download.removeAttribute('aria-busy');
+    if (automatic(config)) {
+      format.textContent = '3MF';
+      download.disabled = !projectPlan || !mesh;
+    }
+  }
+}
+
 function downloadProject() {
   if (!projectPlan) return;
+  if (automatic(config)) {
+    const span = mesh.parts ? config.width + 'x' + config.length : 'd' + config.diameter;
+    const name = ['air-pot',span+'x'+config.height+'mm',config.substrate,prefs.machine,prefs.material].join('-');
+    exportAutomatic(name + '.3mf');
+    return;
+  }
   const { width, length, height } = config;
   downloadFile(`air-pruning-pot-${width}x${length}x${height}mm-A1-${projectPlan.density}pct.3mf`, bambuProject(projectPlan));
 }
@@ -617,7 +764,7 @@ function showFlatExport(modifiers = false) {
   note.classList.toggle('warning', Boolean(oversized.length));
   note.textContent = oversized.length
     ? 'Too large for this printer: ' + oversized.map(p => p.label).join(', ') + '.'
-    : bed ? fitSummary(plan) + ' with 5 mm between parts. Check brim space in your slicer.'
+    : bed || automatic(config) ? fitSummary(plan) + ' with 5 mm between parts. Check brim space in your slicer.'
       : 'Set printer size below the preview to group parts onto plates. All parts lie flat with grooves facing up.';
   function entry(title, detail, action) {
     const button = document.createElement('button');
@@ -634,7 +781,7 @@ function showFlatExport(modifiers = false) {
     entry('All modifiers · ZIP', '5 separate STLs', () => downloadFile('flat-print-modifiers.zip',
       zipFiles(fields.map(p => stlFile(mode, p.modifier, '-' + p.id + '-modifier')))));
   } else {
-    if (projectPlan) entry('Bambu Studio · 3MF', 'A1 · ' + projectPlan.density + '% mesh · ' + fitSummary(projectPlan), downloadProject);
+    if (projectPlan && !automatic(config)) entry('Bambu Studio · 3MF', 'A1 · ' + projectPlan.density + '% mesh · ' + fitSummary(projectPlan), downloadProject);
     entry('All parts · ZIP', '6 separate STLs', () =>
       downloadFile(fields.length ? 'flat-print-slicer.zip' : 'flat-print.zip', zipFiles(stlFiles(mode, mesh))));
   }
@@ -659,11 +806,13 @@ function showFlatExport(modifiers = false) {
 exportParts.addEventListener('click', () => showFlatExport());
 exportModifiers.addEventListener('click', () => showFlatExport(true));
 
-download.addEventListener('click', () => {
+function exportStl() {
   if (!mesh) return;
   if (mesh.parts) showFlatExport();
   else downloadStl(mesh);
-});
+}
+airStl.addEventListener('click', exportStl);
+download.addEventListener('click', () => automatic(config) ? downloadProject() : exportStl());
 zip.addEventListener('click', () => {
   if (!mesh || !companion?.mesh) return;
   downloadFile('bonsai-set.zip', zipFiles([...stlFiles(mode, mesh), ...stlFiles(companion.id, companion.mesh)]));
@@ -690,11 +839,12 @@ function updatePrintInfo() {
   const pot = parts.find(({ id }) => id === 'ceramic' || id === 'air-pruning');
   soil.hidden = !pot;
   if (pot) {
-    const litres = soilLitres(states.get(pot.id));
+    const spec = pot.mesh.spec;
+    const litres = soilLitres(spec ? { ...spec, height: spec.height - (pot.mesh.parts ? 3 : 0) } : states.get(pot.id));
     soil.textContent = 'Soil ≈ ' + (litres < 1 ? Math.round(litres * 1000) + ' ml' : numberFormat.format(litres) + ' L');
   }
   const checks = bed ? parts.map(({ id, mesh }) => {
-    if (mesh.parts) return fitSummary(id === mode ? plan : planPlates(mesh.parts, bed));
+    if (mesh.parts) return fitSummary(id === mode && !mesh.spec ? plan : planPlates(mesh.parts, bed));
     const label = id === 'tray' ? 'Tray' : id === 'drainage' ? 'Screen' : 'Pot';
     return label + ' ' + bedFit(mesh.bounds, bed);
   }) : [];

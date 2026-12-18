@@ -534,3 +534,29 @@ dialog select, dialog input { width: 57%; font-weight: 400; }
 }
 #flat-files span { font-size: .75rem; font-weight: 400; text-align: right; }
 #flat-files button:first-child { color: white; background: var(--green); }
+
+#substrate-options, #expert, #legacy-note, #expert fieldset, #legacy-controls:not(:empty) { margin-top: 22px; }
+.grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.grades label {
+  position: relative;
+  text-align: center;
+  padding: 10px 0;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: .84rem;
+}
+.grades input { position: absolute; opacity: 0; }
+.grades small { display: block; margin-top: 3px; }
+.grades label:has(:checked) { border-color: var(--green); background: var(--pale); color: var(--green); }
+.grades label:focus-within { outline: 2px solid var(--green); outline-offset: 1px; }
+#air-summary, #expert summary { font-size: .83rem; font-weight: 600; line-height: 1.5; }
+#air-summary { margin: 22px 0 6px; }
+#air-summary.warning { color: #963d27; }
+#expert { border-top: 1px solid var(--line); padding-top: 14px; }
+#expert summary { color: var(--green); cursor: pointer; }
+#air-print .finish-label { margin-top: 14px; }
+#air-print select { max-width: 72%; font: inherit; }
+#air-stl { margin-block: 8px; }
+#substrate-options .setting-hint { margin-top: 8px; }
+#expert #zip { margin-top: 14px; }
+#download[aria-busy] { cursor: progress; }

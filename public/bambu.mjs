@@ -1,4 +1,4 @@
-// Native Bambu Studio project for the rectangular Flat Print slicer panels.
+// Shared 3MF package writer. The modifier path is only for saved v1 designs.
 import { planPlates } from './flat-layout.mjs';
 import { zipFiles } from './print.mjs';
 
@@ -97,7 +97,8 @@ function indexedMesh(data) {
   return '<mesh><vertices>' + vertices.join('') + '</vertices><triangles>' + faces.join('') + '</triangles></mesh>';
 }
 
-export function bambuProject({ plates, density }) {
+function projectFiles({ plates, density, size = 256, settings: profile, oversized }) {
+  if (!plates.length || oversized?.length) throw Error('Reduce dimensions to fit the printer.');
   const modifier = {
     ...solid, sparse_infill_density: density + '%', infill_direction: '0',
     top_shell_layers: '0', bottom_shell_layers: '0', top_shell_thickness: '0', bottom_shell_thickness: '0',
@@ -135,10 +136,10 @@ export function bambuProject({ plates, density }) {
       const transform = rotation + ' ' + (left + x + w / 2) + ' ' + (bottom + y + l / 2) + ' 0';
       objects.push(`<object id="${id}" p:UUID="${uuid()}" type="model"><components>${components.join('')}</components></object>`);
       items.push(`<item objectid="${id}" p:UUID="${uuid()}" transform="${transform}" printable="1"/>`);
-      configs.push(`<object id="${id}">` + metadata({ name: part.label, extruder: 1, ...solid }) + volumes.join('') + '</object>');
+      configs.push(`<object id="${id}">` + metadata({ name: part.label, extruder: 1, ...(profile ? {} : solid) }) + volumes.join('') + '</object>');
       instances.push('<model_instance>' + metadata({ object_id: id, instance_id: 0, identify_id: id }) + '</model_instance>');
     }
-    plateConfigs.push('<plate>' + metadata({ plater_id: i + 1, plater_name: 'Flat Print ' + (i + 1), locked: 'false',
+    plateConfigs.push('<plate>' + metadata({ plater_id: i + 1, plater_name: (profile ? 'Air pot ' : 'Flat Print ') + (i + 1), locked: 'false',
       filament_map_mode: 'Auto For Flush', filament_maps: 1, filament_volume_maps: 0 }) + instances.join('') + '</plate>');
   });
   add('[Content_Types].xml', xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -151,6 +152,27 @@ export function bambuProject({ plates, density }) {
     '<metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Designer">Bonsai Pot Studio</metadata>' +
     `<resources>${objects.join('')}</resources><build p:UUID="${uuid()}">${items.join('')}</build></model>`);
   add('Metadata/model_settings.config', xml + '<config>' + configs.join('') + plateConfigs.join('') + '<assemble/></config>');
-  add('Metadata/project_settings.config', JSON.stringify(settings));
+  add('Metadata/project_settings.config', JSON.stringify(profile ?? settings));
+  return files;
+}
+
+export function bambuProject(plan) {
+  return zipFiles(projectFiles(plan)).slice(0, undefined, 'model/3mf');
+}
+
+// Older browsers can still open and save the same package without DEFLATE.
+export async function airProject(plan) {
+  const files = projectFiles(plan);
+  for (const file of files) {
+    if (file.data.length < 4096) continue;
+    let deflate;
+    try {
+      deflate = new CompressionStream('deflate-raw');
+    } catch {
+      break;
+    }
+    const stream = new Blob([file.data]).stream().pipeThrough(deflate);
+    file.compressed = await new Response(stream).arrayBuffer();
+  }
   return zipFiles(files).slice(0, undefined, 'model/3mf');
 }

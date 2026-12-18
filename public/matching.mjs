@@ -1,7 +1,9 @@
 import { settings } from './pot.mjs';
-import { rimProjection } from './flat-print.mjs';
+import { automatic, airSettings, projection } from './air.mjs';
+import { rimProjection as legacyProjection } from './flat-print.mjs';
 import { solidSettings } from './solid.mjs';
 
+const rimProjection = c => automatic(c) ? projection(c.shape) : legacyProjection(c);
 const mm = value => Math.round(value * 100) / 100;
 
 function footprint(config, offset) {
@@ -51,7 +53,7 @@ export function matchTray(pot, tray, gap) {
 
 export function matchPot(tray, pot, gap) {
   const inner = footprint(tray, -tray.wall);
-  const [, min, max] = settings.width;
+  const [, min, max] = automatic(pot) ? airSettings[tray.shape==='round' ? 'diameter' : 'width'] : settings.width;
   const lip = rimProjection({ ...pot, shape: tray.shape });
   const available = Math.min(inner.width, inner.length) - 2 * (gap + lip);
   // Search in 0.01 mm increments for the smallest additional inset
